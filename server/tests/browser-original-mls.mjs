@@ -49,6 +49,18 @@ try{
  await mobile.locator("#text").fill("Mobil");
  await mobile.locator("#send").tap();
  await mobile.locator("#messages").getByText("Mobil",{exact:true}).waitFor();
+ await mobile.evaluate(async()=>{
+   const frame=document.querySelector("#messages .entry");
+   const style=getComputedStyle(frame);
+   if(!style.backgroundImage.includes("box_bg2.png"))throw Error("Mobile frame missing");
+   for(const name of ["box_bg2","box_outline2","box_lines2"]){
+     const img=new Image();
+     img.src="/original/images/"+name+".png";
+     await img.decode();
+     if(!img.naturalWidth)throw Error("Missing frame sprite "+name);
+   }
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ });
  await mobile.screenshot({path:"screenshots/mls/mobile-room-v1.png"});
  await mobile.close();
  await alice.locator('[data-room-letter="B"]').click();
