@@ -8,7 +8,7 @@
 <link rel="preload" href="/original/extras.woff" as="font" type="font/woff" crossorigin>
 <style>
 @font-face{font-family:nds;src:url("/original/nds.ttf") format("truetype");font-display:block}
-@font-face{font-family:nds;src:url("/original/extras.woff") format("woff");unicode-range:U+011E-011F,U+1E9E;font-display:block}
+@font-face{font-family:nds;src:url("/original/extras.woff") format("woff");unicode-range:U+011E-011F,U+1E9E,U+20BA;font-display:block}
 :root{font-family:nds,"Courier New",monospace;color:#171717;background:#eaeaea}
 *{box-sizing:border-box}
 body{margin:0;background:#e8e8e8 url("/original/images/body-bg.png") repeat;min-height:100vh;text-align:center}
@@ -374,7 +374,13 @@ body:not(.legacy) #lobby .room-buttons button[aria-pressed=true]:not(:focus-visi
 #cancel-join{top:80%}
 #notice{position:fixed;bottom:8px;z-index:10;pointer-events:none}
 #people:empty{display:none}
-body:not(.legacy) .settings>div:not([id]){display:none}
+body:not(.legacy) .settings>div:not([id]),body:not(.legacy) .settings:has(#invite-tools[hidden]),body:not(.legacy) #copy-invite{display:none}
+body:not(.legacy) #security-panel .controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:#dcdce7}
+body:not(.legacy) #security-panel .controls button{margin:0;min-width:0;font-size:clamp(12px,4vw,16px)}
+body:not(.legacy) #people>div{display:flex;justify-content:space-between;align-items:center;gap:4px}
+body:not(.legacy) #invite-tools{display:flex;justify-content:space-between;align-items:center}
+body:not(.legacy) #invite-tools::before{content:"Einladungslink";font-size:16px}
+body:not(.legacy) #invite-tools[hidden]{display:none}
 body:not(.legacy) #invite-tools label,body:not(.legacy) #token{display:none}
 body:not(.legacy) #security-panel[hidden]{display:none}
 body.legacy #prompt{display:none}
@@ -420,7 +426,7 @@ body.legacy #prompt{display:none}
 #messages .entry img,body:not(.legacy) #writing-board #drawing{
  inset:auto;left:calc(4 * var(--ds-pixel));bottom:calc(3 * var(--ds-pixel));
  width:calc(226 * var(--ds-pixel));height:calc((62 - var(--text-rows,0) * 16) * var(--ds-pixel));
- clip-path:none;object-fit:fill;object-position:center
+ clip-path:none;object-fit:fill;object-position:center;image-rendering:auto
 }
 body:not(.legacy) #writing-board #drawing{object-fit:fill;touch-action:none}
 body:not(.legacy) #writing-board.mode-pen #text{height:calc(16 * max(1,var(--text-rows,0)) * var(--ds-pixel))}
@@ -452,6 +458,7 @@ body:not(.legacy) #quick,body:not(.legacy) #security-panel summary,#guest-join,#
 }
 body:not(.legacy) #quick,body:not(.legacy) #security-panel{width:min(512px,calc(100vw - 12px),calc((100dvh - 114px)*2/3));margin:0}
 body:not(.legacy) #quick{min-height:37px}
+body:not(.legacy) #notice{position:static;width:min(512px,96vw);padding:4px 8px;box-shadow:none}
 body:not(.legacy) #security-panel summary{font-size:16px;padding:8px}
 body:not(.legacy) #quick:active,body:not(.legacy) #security-panel summary:active,#guest-join:active{background:#c9c9ed;box-shadow:inset 1px 2px #5559}
 #access,#notice,#people{border:2px solid #151580;background:#fafaff;box-shadow:2px 2px #3338;color:#121257}
@@ -461,6 +468,33 @@ body:not(.legacy) #quick:active,body:not(.legacy) #security-panel summary:active
 #access input{letter-spacing:3px;border:1px solid #37378e;padding:5px}
 #notice{font-size:15px;bottom:6px}
 @media(max-height:500px){body:not(.legacy) #quick,body:not(.legacy) #security-panel{width:min(320px,calc(100vw - 12px))}}
+</style>
+<style>
+#keyboard-japanese,#keyboard-symbols,#keyboard-emojis{left:.78125%;width:5.46875%;height:7.2916667%!important}
+#keyboard-japanese{top:73.4375%}
+#keyboard-symbols{top:82.291667%}
+#keyboard-emojis{top:91.145833%}
+#tool-rail #text-tool{left:86%;top:8%;width:12%;height:9%;z-index:6}
+#tool-rail #text-tool::after{
+ content:"";position:absolute;inset:23% 17%;border:var(--ds-pixel) solid #767690;
+ background:repeating-linear-gradient(90deg,#77778c 0 11%,transparent 11% 18%) center 18%/90% 22% no-repeat,
+ repeating-linear-gradient(90deg,#77778c 0 11%,transparent 11% 18%) center 51%/90% 22% no-repeat,
+ linear-gradient(#77778c,#77778c) center 87%/52% 12% no-repeat,#fafaff
+}
+#tool-rail #text-tool[aria-pressed=true]::after{border-color:#06068c;background-color:#c4c4ef}
+body.legacy #text-tool{display:none}
+#tool-rail #text-tool[aria-pressed=true]{background:none;outline:none}
+#special-keys{position:absolute;inset:0;pointer-events:none;z-index:2;image-rendering:pixelated;background:center/100% 100% no-repeat}
+#special-keys button{position:absolute;pointer-events:auto;font-size:0;background:transparent;color:transparent;border:0;padding:0;min-height:0;min-width:0}
+#special-keys button:active{background:#6262bb42}
+#special-keys button:focus-visible{outline:2px solid #222281}
+#touch-keys[data-mode=shift]{background:url("/original/images/shift.png") center/100% 100% no-repeat}
+#touch-keys[data-mode=caps]{background:url("/original/images/caps.png") center/100% 100% no-repeat}
+#international-keys.visible{background:none}
+#international-keys.visible button{font:calc(10 * var(--ds-pixel)) nds,monospace;background:#ededed;color:#222;border:0;box-shadow:inset 1px 1px white,inset -1px -1px #999}
+#international-keys.visible button:active{background:#b9b9ee}
+#international-keys.visible button[data-char=" "]{font-size:0}
+#international-keys.visible button[data-char=" "]::before{content:"␣";font:12px monospace}
 </style>
 </head>
 <body>
@@ -476,18 +510,21 @@ body:not(.legacy) #quick:active,body:not(.legacy) #security-panel summary:active
     <button type="button" id="exit-internal" aria-label="Raum verlassen">EXIT</button>
     <div id="top-scroll"><button id="scroll-up" aria-label="Nach oben">▲</button><button id="scroll-down" aria-label="Nach unten">▼</button></div>
     <div id="writing-board" class="mode-pen"><span class="rule-lines" aria-hidden="true"></span><span id="draft-name" aria-hidden="true">Gast</span>
-      <textarea id="text" maxlength="2000" placeholder="" aria-label="Text eingeben"></textarea>
+      <textarea id="text" inputmode="none" maxlength="2000" placeholder="" aria-label="Text eingeben"></textarea>
       <canvas id="drawing" width="512" height="170" aria-label="Zeichenfeld"></canvas>
     </div>
     <nav id="tool-rail" aria-label="PictoChat Stiftwerkzeuge">
       <button class="tool-btn" type="button" id="pen-tool" aria-label="Stift" aria-pressed="true">✎</button>
-      <button class="tool-btn" type="button" id="text-tool" aria-label="Texteingabe" aria-pressed="false">A</button>
+      <button class="tool-btn" type="button" id="text-tool" aria-label="Systemtastatur öffnen" title="Systemtastatur öffnen" aria-pressed="false">A</button>
       <button class="tool-btn" type="button" id="eraser-tool" aria-label="Radiergummi">▱</button>
       <button class="tool-btn" type="button" id="clear" aria-label="Zeichnung löschen">□</button>
       <button class="tool-btn" type="button" id="big-pen-tool" aria-label="Breiter Stift">●</button>
       <button class="tool-btn" type="button" id="small-pen-tool" aria-label="Dünner Stift">·</button>
       <button class="tool-btn" type="button" id="keyboard-normal" aria-label="Normale Tastatur">abc</button>
-      <button class="tool-btn" type="button" id="keyboard-mode" aria-label="Internationale Tastatur umschalten">あ</button>
+      <button class="tool-btn" type="button" id="keyboard-mode" aria-label="Internationale Tastatur umschalten">Ä</button>
+      <button class="tool-btn" type="button" id="keyboard-japanese" aria-label="Hiragana und Katakana">あ</button>
+      <button class="tool-btn" type="button" id="keyboard-symbols" aria-label="Symbole">@</button>
+      <button class="tool-btn" type="button" id="keyboard-emojis" aria-label="Smileys">☺</button>
     </nav>
     <div id="send-side">
       <button type="button" id="send" disabled>SEND ↑</button>
@@ -547,6 +584,7 @@ body:not(.legacy) #quick:active,body:not(.legacy) #security-panel summary:active
       <button type="button" data-char="[" aria-label="Linke Klammer">[</button>
       <button type="button" data-char="]" aria-label="Rechte Klammer">]</button>
     </section>
+    <section id="special-keys" role="group" aria-label="Zeichentastatur" hidden></section>
     <section id="international-keys" role="group" aria-label="Deutsch / Türkçe">
       <button type="button" data-char="ä" aria-label="ä">ä</button>
       <button type="button" data-char="ö" aria-label="ö">ö</button>
@@ -614,8 +652,7 @@ body:not(.legacy) #quick:active,body:not(.legacy) #security-panel summary:active
     <p class="lobby-note">Temporär · Ohne Konto · Ende-zu-Ende-Testbetrieb</p>
   </section>
 </div>
-<button id="quick" hidden>Einladen</button>
-<div id="notice" role="alert" hidden></div>
+<button id="quick" hidden>Einladungslink kopieren</button>
 <form id="access" hidden>
   <label for="verification"><strong id="waiting"></strong><br>Frag deinen Gast persönlich oder telefonisch nach dem Code.</label>
   <input id="verification" required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8 Ziffern">
@@ -634,6 +671,7 @@ body:not(.legacy) #quick:active,body:not(.legacy) #security-panel summary:active
   <div id="people" hidden></div>
   <div class="controls"><button id="pdf" type="button">PDF exportieren</button><button id="clear-chat" type="button">Chat löschen</button><button id="leave-room" type="button">EXIT</button><button id="undo-outside" type="button">Rückgängig</button></div>
 </details>
+<div id="notice" role="alert" hidden></div>
 <div class="warning">KLASSISCHER MODUS · EXPERIMENTELLE AES-GCM- UND P-256-SIGNATUREN, NICHT MLS. Nicht für vertrauliche Gespräche freigegeben.</div>
 <div class="warning"><a href="/mls">Zum neuen OpenMLS-WASM-Gruppenmodus (experimenteller Browser-Test)</a>. Gruppeneinladungen und Geräte-Signaturschlüssel müssen unabhängig geprüft werden.</div>
 </div>

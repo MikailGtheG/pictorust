@@ -55,7 +55,7 @@ const GLYPH_SIZE = 20;
 const GLYPH_BASELINE = 13;
 function createPixelFont(ctx) {
   const cache = new Map();
-  const isEmoji = character => /\p{Extended_Pictographic}/u.test(character);
+  const isEmoji = character => /[\u{1F000}-\u{1FAFF}\uFE0F]/u.test(character);
   const widthOf = character => {
     const original = ctx.font;
     if (isEmoji(character)) ctx.font = EMOJI_FONT;

@@ -31,6 +31,12 @@ const setStatus=t=>{
 };
 const stage=document.getElementById("picto");
 const lobby=document.getElementById("lobby");
+const screens=stage.querySelectorAll(".top-screen,.bottom-screen");
+function showLobby(show){
+ lobby.hidden=!show;
+ for(const screen of screens)screen.inert=show;
+}
+showLobby(true);
 const securityPanel=document.getElementById("security-panel");
 document.body.classList.toggle("legacy",legacyMode);
 securityPanel.hidden=!legacyMode;
@@ -67,7 +73,9 @@ function setTool(which){
  board.classList.toggle("mode-pen",which!=="text");
  document.getElementById("pen-tool").setAttribute("aria-pressed",String(which==="pen"));
  document.getElementById("text-tool").setAttribute("aria-pressed",String(which==="text"));
- if(which==="text")document.getElementById("text").focus();
+ $("text").inputMode=which==="text"?"text":"none";
+ if(which==="text")$("text").focus({preventScroll:true});
+ else $("text").blur();
 }
 $("pen-tool").addEventListener("click",()=>{
  rainbow=!legacyMode&&!erasing&&board.classList.contains("mode-pen")&&!rainbow;
@@ -89,7 +97,7 @@ document.getElementById("leave-room").addEventListener("click",closeActive);
 document.getElementById("exit-internal").addEventListener("click",closeActive);
 
 function resetLobby(){
- rainbow=false;eraseFrom=null;setTool("pen");
+ rainbow=false;eraseFrom=null;capsEnabled=false;switchKeys("normal");setTool("pen");
  starting=false;guestLink=null;token.value="";room.value="";
  $("text").value="";strokes=[];current=null;totalPoints=0;redraw();clearLocalMessages();
  $("guest-code").textContent="";$("hint").textContent="Wähle einen privaten Raum";
@@ -229,17 +237,56 @@ intlKeys.forEach((button,i)=>{
  const row=Math.floor(i/10),col=i%10;
  alignKey(button,[24+col*19.6,296+row*20,19,19]);
 });
-let capsEnabled=false,shiftOnce=false;
-const normalMode=document.getElementById("keyboard-normal");
-const internationalMode=document.getElementById("international-keys");
-normalMode.addEventListener("click",()=>{
- internationalMode.classList.remove("visible");
- document.getElementById("touch-keys").style.visibility="visible";
-});
-document.getElementById("keyboard-mode").addEventListener("click",()=>{
- internationalMode.classList.toggle("visible");
- document.getElementById("touch-keys").style.visibility=internationalMode.classList.contains("visible")?"hidden":"visible";
-});
+// Key order and rectangles follow the original PIXI keyboard sprites.
+const keymaps={"shift":["!","@","#","$","%","^","&","*","(",")","_","+","Q","W","E","R","T","Y","U","I","O","P","BACKSPACE","CAPS","A","S","D","F","G","H","J","K","L","ENTER","SHIFT","Z","X","C","V","B","N","M","<",">","?",":","~"," ","{","}"],
+"japanese":[" ","ENTER","BACKSPACE","","","","","","あ","か","さ","た","な","は","ま","や","ら","わ","い","き","し","ち","に","ひ","み","ゆ","り","を","う","く","す","つ","ぬ","ふ","む","よ","る","ん","え","け","せ","て","ね","へ","め","！","れ","、","お","こ","そ","と","の","ほ","も","？","ろ","。","－"],
+"japanese2":[" ","ENTER","BACKSPACE","","","","","","ア","カ","サ","タ","ナ","ハ","マ","ヤ","ラ","ワ","イ","キ","シ","チ","ニ","ヒ","ミ","ユ","リ","ヲ","ウ","ク","ス","ツ","ヌ","フ","ム","ヨ","ル","ン","エ","ケ","セ","テ","ネ","ヘ","メ","！","レ","、","オ","コ","ソ","ト","ノ","ホ","モ","？","ロ","。","－"],
+"symbols":[" ","ENTER","BACKSPACE","!","+","「","%","^","?","&","″","'","⁓",":",";","@","~","_","-","*","/","×","÷","=","→","←","↑","↓","」","“","”","(",")","<",">","{","}","•","♨","〒","#","♭","♪","±","$","¢","£","\\","°","|","／","＼","∞","∴","…","™","©","®"],
+"emojis":[" ","ENTER","BACKSPACE","1","☸","☰","☶","➔","2","3","4","5","6","7","8","9","0","=","☹","☺","☻","☼","☁","☂","☃","✉","☎","☄","☱","☲","☳","☴","☵","✜","♠","♦","♥","♣","☷","+","-","✫","✲","◇","□","△","▽","◎","➕","➖","➗","✬","✱","◆","■","▲","▼","✕"]};
+let capsEnabled=false,shiftOnce=false,mode="normal";
+const extra=$("special-keys"),letters=$("touch-keys"),intl=$("international-keys");
+const originalChars=normalKeys.map(b=>b.dataset.char);
+function refreshCase(){
+ letters.dataset.mode=shiftOnce?"shift":capsEnabled?"caps":"normal";
+ normalKeys.forEach((b,i)=>{
+   const key=originalChars[i];
+   b.dataset.char=shiftOnce?keymaps.shift[i]:capsEnabled?key.toUpperCase():key;
+   if(key.length===1&&key!==" ")b.setAttribute("aria-label",b.dataset.char);
+ });
+}
+function switchKeys(next){
+ mode=next;
+ intl.classList.toggle("visible",mode==="mode");
+ letters.style.visibility=mode==="normal"?"visible":"hidden";
+ extra.hidden=mode==="normal"||mode==="mode";
+ extra.replaceChildren();
+ shiftOnce=false;refreshCase();
+ for(const button of document.querySelectorAll('#tool-rail [id^="keyboard-"]')){
+   button.setAttribute("aria-pressed",String(button.id==="keyboard-"+mode.replace("japanese2","japanese")));
+ }
+ if(extra.hidden)return;
+ extra.style.backgroundImage='url("/original/images/'+mode+'.png")';
+ keymaps[mode].forEach((ch,i)=>{
+   if(!ch&&i!==3&&i!==4)return;
+   const b=document.createElement("button");
+   b.type="button";b.dataset.char=ch;
+   b.setAttribute("aria-label",ch===" "?"Leertaste":ch||(i===3?"Hiragana":"Katakana"));
+   const j=i-8;
+   alignKey(b,i<3?[[202,360,18,15],[202,328,18,31],[202,312,18,15]][i]:
+     i<8?[24,296+16*(i-3),17,15]:i===58?[202,296,18,15]:
+     [42+16*(j%10),296+16*Math.floor(j/10),15,15]);
+   b.onclick=()=>ch?insertKey(ch):switchKeys(i===3?"japanese":"japanese2");
+   extra.append(b);
+ });
+}
+for(const button of document.querySelectorAll('#tool-rail [id^="keyboard-"]')){
+ button.onclick=()=>{
+   const next=button.id.slice(9);
+   switchKeys(next==="japanese"&&mode==="japanese"?"japanese2":mode===next?"normal":next);
+   if(next==="normal"&&board.classList.contains("mode-text"))$("text").inputMode="none";
+ };
+}
+switchKeys("normal");
 document.getElementById("big-pen-tool").addEventListener("click",()=>{
  selectedPenWidth=5;redraw();
 });
@@ -248,32 +295,34 @@ document.getElementById("small-pen-tool").addEventListener("click",()=>{
 });
 document.getElementById("undo-outside").addEventListener("click",()=>document.getElementById("undo").click());
 document.querySelectorAll("#touch-keys [data-char], #international-keys [data-char]").forEach(button=>{
- button.addEventListener("click",()=>{
+ button.addEventListener("click",()=>insertKey(button.dataset.char));
+});
+const segments=new Intl.Segmenter("und",{granularity:"grapheme"});
+function insertKey(ch){
   const field=$("text");
-  const ch=button.getAttribute("data-char");
+  field.inputMode="none";
   if(!ch)return;
   const start=field.selectionStart,end=field.selectionEnd;
   if(ch==="BACKSPACE"){
    if(start===end && start>0){
-    const prev=Array.from(String(field.value).slice(0,start)).pop()||"";
+    const prev=segments.segment(field.value.slice(0,start)).containing(start-1)?.segment||"";
     field.value=field.value.slice(0,start-prev.length)+field.value.slice(end);
-    field.focus();field.setSelectionRange(start-prev.length,start-prev.length);
-   }else{field.value=field.value.slice(0,start)+field.value.slice(end);field.focus();field.setSelectionRange(start,start);}
+    field.focus({preventScroll:true});field.setSelectionRange(start-prev.length,start-prev.length);
+   }else{field.value=field.value.slice(0,start)+field.value.slice(end);field.focus({preventScroll:true});field.setSelectionRange(start,start);}
    return;
   }
   if(ch==="CAPS"){
-   capsEnabled=!capsEnabled;return;
+   capsEnabled=!capsEnabled;refreshCase();return;
   }
   if(ch==="SHIFT"){
-   shiftOnce=!shiftOnce;return;
+   shiftOnce=!shiftOnce;refreshCase();return;
   }
-  const insert=ch==="ENTER"?"\\n":(capsEnabled||shiftOnce)?ch.toUpperCase():ch;
-  shiftOnce=false;
+  const insert=ch==="ENTER"?"\n":ch;
+  shiftOnce=false;refreshCase();
   const next=field.value.slice(0,start)+insert+field.value.slice(end);
   if(Array.from(next).length>2000)return;
-  field.value=next;field.focus();field.setSelectionRange(start+insert.length,start+insert.length);
- });
-});
+  field.value=next;field.focus({preventScroll:true});field.setSelectionRange(start+insert.length,start+insert.length);
+}
 async function renewIdentity(){
  if(!legacyMode){$("connect").disabled=false;return;}
  if(socket)return;
@@ -296,7 +345,7 @@ $("generate-key").addEventListener("click",()=>{
 $("show-key").addEventListener("click",()=>{
  const field=$("e2ee-key");field.type=field.type==="password"?"text":"password";
 });
-const enabled=on=>{$("send").disabled=!on;$("disconnect").disabled=!on;$("connect").disabled=on||(legacyMode&&!sessionIdentity);room.disabled=on;token.disabled=on;$("new-identity").disabled=on;$("new-room").disabled=on;$("trusted-fingerprints").disabled=on;lobby.hidden=on;if(on)securityPanel.removeAttribute("open");else securityPanel.setAttribute("open","");};
+const enabled=on=>{$("send").disabled=!on;$("disconnect").disabled=!on;$("connect").disabled=on||(legacyMode&&!sessionIdentity);room.disabled=on;token.disabled=on;$("new-identity").disabled=on;$("new-room").disabled=on;$("trusted-fingerprints").disabled=on;showLobby(!on);if(on)securityPanel.removeAttribute("open");else securityPanel.setAttribute("open","");};
 function xy(e){
  const b=canvas.getBoundingClientRect();
  return [Math.max(0,Math.min(512,Math.round((e.clientX-b.left)*512/b.width))),
@@ -321,7 +370,7 @@ function line(points,context,colorful=false){
 function redraw(){
  syncInkArea();
  ctx.clearRect(0,0,512,170);ctx.lineWidth=selectedPenWidth;ctx.strokeStyle="#111";ctx.lineJoin="round";ctx.lineCap="round";
- for(const stroke of strokes){ctx.lineWidth=stroke.width??2.5;line(stroke,ctx,stroke.rainbow);}
+ for(const stroke of strokes){ctx.lineWidth=Math.max(2,stroke.width??2.5);line(stroke,ctx,stroke.rainbow);}
 }
 // Clip local geometry so an erased line cannot be reconstructed from a sent draft.
 function eraseAt([x,y]){
@@ -397,7 +446,7 @@ function renderFrame(data,who){
  if(Array.isArray(data.strokes)&&data.strokes.length){
    const painting=document.createElement("canvas");painting.width=512;painting.height=170;
    const context=painting.getContext("2d");context.strokeStyle="#111";context.lineWidth=2.5;context.lineJoin="round";context.lineCap="round";
-   for(const [i,stroke] of data.strokes.entries()){context.lineWidth=data.widths?.[i]??2.5;line(stroke,context,data.colors?.[i]);}
+   for(const [i,stroke] of data.strokes.entries()){context.lineWidth=Math.max(2,data.widths?.[i]??2.5);line(stroke,context,data.colors?.[i]);}
    const image=document.createElement("img");image.alt="Gezeichnete Nachricht";image.src=painting.toDataURL("image/png");div.append(image);
  }
  messages.append(div);

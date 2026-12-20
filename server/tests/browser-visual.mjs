@@ -122,7 +122,7 @@ async function main() {
     console.log("Pixel geometry passed: all 50 original keyboard hitboxes and 8 control rectangles.");
 
     await alice.locator("#picto").screenshot({
-      path: `${screenshots}/pictochat-original-lobby.png`,
+      path: `${screenshots}/legacy-test-lobby.png`,
       animations:"disabled",
     });
     const aliceFingerprint = await waitForIdentity(alice);
@@ -429,7 +429,12 @@ async function main() {
     await mobile.locator("#own-fingerprint").waitFor();
     await waitForIdentity(mobile);
     await mobile.locator("#nickname").fill("Mobil 📱");
-    await screenshotSafe(mobile, "pictochat-mobile");
+    const lobby=await browser.newPage({viewport:{width:375,height:720},isMobile:true,hasTouch:true});
+    await lobby.goto(origin,{waitUntil:"networkidle"});
+    await lobby.screenshot({path:screenshots+"/pictochat-mobile.png",fullPage:true});
+    await lobby.setViewportSize({width:1280,height:920});
+    await lobby.locator("#picto").screenshot({path:screenshots+"/pictochat-original-lobby.png"});
+    await lobby.close();
 
     // Confirm no overflow on mobile and successful server refusal of an unauthorized token.
     const overflow = await mobile.evaluate(() =>
