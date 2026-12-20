@@ -1,0 +1,58 @@
+name: PictoRust Docker
+on:
+  push:
+    branches: [deploy/docker]
+  pull_request:
+    paths: ['Dockerfile', '.dockerignore', 'compose.yaml', 'server/**', 'mls-*/**', '.github/workflows/docker.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Compose and build the local image
+        run: |
+          docker compose config --quiet
+          docker compose up --build --wait --wait-timeout 90
+      - name: Check health, browser assets and isolation
+        run: |
+          set -euo pipefail
+          test "$(docker compose port pictorust 8787)" = "127.0.0.1:8787"
+          id=$(docker compose ps -q pictorust)
+          test "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.Config.User}}' "$id")" = 'true 10001:10001'
+          curl -fsS http://127.0.0.1:8787/ | cmp - server/public/index.html
+          curl -fsS http://127.0.0.1:8787/mls/healthz
+          curl -fsS http://127.0.0.1:8787/original/extras.woff | cmp - server/public/extras.woff
+          curl -fsS http://127.0.0.1:8787/original/nds.ttf | cmp - src/main/resources/www/nds.ttf
+          docker compose images
+      - name: Test real encrypted browser rooms
+        working-directory: server
+        run: |
+          npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
+          npx playwright install --with-deps chromium
+          node tests/browser-original-mls.mjs
+      - name: Recreate with proxy settings and test HTTPS and WSS
+        run: |
+          set -euo pipefail
+          echo 'PICTORUST_PUBLIC_ORIGIN=https://localhost:9443' > .env
+          docker compose up --no-build --force-recreate --wait --wait-timeout 90
+          cd server
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
+            -keyout "$RUNNER_TEMP/test.key" -out "$RUNNER_TEMP/test.crt" \
+            -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost" >/dev/null 2>&1
+          PICTORUST_TEST_TLS_KEY="$RUNNER_TEMP/test.key" PICTORUST_TEST_TLS_CERT="$RUNNER_TEMP/test.crt" \
+            node tests/https-wss-proxy.mjs &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl -kfsS --retry 8 --retry-connrefused https://localhost:9443/mls/healthz
+          PICTORUST_E2E_ORIGIN=https://localhost:9443 node tests/browser-original-mls.mjs
+      - name: Stop test containers
+        if: always()
+        run: |
+          docker compose logs --tail 30
+          docker compose down

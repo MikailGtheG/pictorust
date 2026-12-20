@@ -4,6 +4,9 @@ version = "1.0.0"
 edition = "2021"
 publish = false
 
+[features]
+container = []
+
 [dependencies]
 axum = { version = "0.8", features = ["ws"] }
 futures-util = "0.3"

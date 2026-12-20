@@ -83,8 +83,15 @@ impl MessageQuota {
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
-    let secret = std::env::var("PICTOCHAT_RELAY_SECRET")
-        .map_err(|_| std::io::Error::other("set PICTOCHAT_RELAY_SECRET to 64 hex digits"))?;
+    let secret = match std::env::var("PICTOCHAT_RELAY_SECRET") {
+        Ok(value) => value,
+        Err(std::env::VarError::NotPresent) if cfg!(feature="container") => {
+            let mut bytes=[0u8;32];
+            OsRng.fill_bytes(&mut bytes);
+            hex::encode(bytes)
+        }
+        Err(_) => return Err(std::io::Error::other("set PICTOCHAT_RELAY_SECRET to 64 hex digits")),
+    };
     let auth = Arc::new(RoomAuth::from_hex(&secret).map_err(std::io::Error::other)?);
     if let Ok(origin)=std::env::var("PICTORUST_PUBLIC_ORIGIN") {
         if !valid_public_origin(&origin) {
@@ -110,10 +117,12 @@ async fn main() -> std::io::Result<()> {
             invitations: Arc::new(InviteBroker::default()),
     };
     let app = router(state);
-    // Bind exclusively to loopback until the protocol is authenticated and E2EE.
-    let addr = SocketAddr::from(([127, 0, 0, 1], 8787));
+    // Bridge networking needs the container interface. Compose publishes
+    // only on host loopback. Ordinary native builds remain loopback-only.
+    let ip = if cfg!(feature="container") { [0,0,0,0] } else { [127,0,0,1] };
+    let addr = SocketAddr::from((ip, 8787));
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    println!("PictoRust 1.0.0 at http://{addr}/ (loopback)");
+    println!("PictoRust 1.0.0 listening on {addr}");
     axum::serve(listener, app).await
 }
 
@@ -653,7 +662,7 @@ async fn session(socket: WebSocket, room: Arc<pictochat_relay::Room>, mut receiv
 // is echoed. The admission token is never placed in a URL or echoed to the client.
 // This is bearer-token room admission, not participant identity nor E2EE.
 fn legacy_test_enabled() -> bool {
-    cfg!(test) || std::env::var("PICTORUST_LOCAL_VISUAL_TEST").as_deref()==Ok("1")
+    cfg!(test) || (!cfg!(feature="container") && std::env::var("PICTORUST_LOCAL_VISUAL_TEST").as_deref()==Ok("1"))
 }
 
 fn public_tls_mode() -> bool {
