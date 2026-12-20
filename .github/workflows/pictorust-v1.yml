@@ -18,7 +18,7 @@ jobs:
         run: |
           set -euo pipefail
           result=$(gh run list --workflow pictorust-browser-mls.yml --event push \
-            --branch release/v1 --commit "$GITHUB_SHA" --limit 1 \
+            --branch release/v1-ready --commit "$GITHUB_SHA" --limit 1 \
             --json conclusion --jq '.[0].conclusion')
           test "$result" = success
       - name: Publish source-only release

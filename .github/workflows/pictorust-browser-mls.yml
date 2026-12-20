@@ -3,7 +3,7 @@ name: PictoRust browser OpenMLS WASM integration
 on:
   push:
     branches:
-      - release/v1
+      - release/v1-ready
       - development/pictochat-modernization
     paths:
       - 'mls-lab/**'

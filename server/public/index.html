@@ -378,6 +378,7 @@ body.legacy #prompt{display:none}
 @media(max-height:500px){body:not(.legacy) #picto{width:min(320px,calc(100vw - 12px))}}
 }
 </style>
+<style>#tool-rail #pen-tool.rainbow{background:linear-gradient(135deg,#fc06,#2e96,#56f6)}</style>
 </head>
 <body>
 <section id="pixel-print" aria-label="PictoRust pixel export" hidden></section>
@@ -408,7 +409,7 @@ body.legacy #prompt{display:none}
     <div id="send-side">
       <button type="button" id="send" disabled>SEND ↑</button>
       <button type="button" id="undo" aria-label="Letzten Strich rückgängig">↶</button>
-      <button type="button" id="erase" aria-label="Chat löschen">CLEAR</button>
+      <button type="button" id="erase" aria-label="Entwurf löschen">CLEAR</button>
       <button type="button" id="copy-last" aria-label="Letzte Nachricht kopieren">COPY</button>
     </div>
     <section id="touch-keys" role="group" aria-label="Original PictoChat QWERTY keyboard">

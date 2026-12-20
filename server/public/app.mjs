@@ -19,7 +19,7 @@ const legacyMode=["localhost","127.0.0.1"].includes(location.hostname)
 let mls=null;
 const MAX_BYTES=16384,MAX_POINTS=1200;
 let totalPoints=0;
-let selectedPenWidth=2.5;
+let selectedPenWidth=2.5,erasing=false,rainbow=false,eraseFrom=null;
 let noticeTimer,guestLink=null,starting=false;
 const setStatus=t=>{
  status.textContent=t;
@@ -49,24 +49,27 @@ for(const button of Array.from(document.querySelectorAll("[data-room-letter]")))
  });
 }
 function setTool(which){
+ erasing=which==="eraser";
+ $("eraser-tool").setAttribute("aria-pressed",String(erasing));
+ $("pen-tool").classList.toggle("rainbow",rainbow&&!erasing);
  board.classList.toggle("mode-text",which==="text");
- board.classList.toggle("mode-pen",which==="pen");
+ board.classList.toggle("mode-pen",which!=="text");
  document.getElementById("pen-tool").setAttribute("aria-pressed",String(which==="pen"));
  document.getElementById("text-tool").setAttribute("aria-pressed",String(which==="text"));
  if(which==="text")document.getElementById("text").focus();
 }
-document.getElementById("pen-tool").addEventListener("click",()=>setTool("pen"));
-document.getElementById("text-tool").addEventListener("click",()=>setTool("text"));
-document.getElementById("eraser-tool").addEventListener("click",()=>{
- const removed=strokes.pop();if(removed)totalPoints-=removed.length;
- current=null;redraw();
+$("pen-tool").addEventListener("click",()=>{
+ rainbow=!legacyMode&&!erasing&&board.classList.contains("mode-pen")&&!rainbow;
+ setTool("pen");
 });
+document.getElementById("text-tool").addEventListener("click",()=>setTool("text"));
+$("eraser-tool").addEventListener("click",()=>{rainbow=false;setTool("eraser");});
 document.getElementById("scroll-up").addEventListener("click",()=>messages.scrollBy({top:-96,behavior:"smooth"}));
 document.getElementById("scroll-down").addEventListener("click",()=>messages.scrollBy({top:96,behavior:"smooth"}));
 document.getElementById("copy-last").addEventListener("click",()=>{
  if(!lastReceivedData)return;
  $("text").value=lastReceivedData.text||"";
- strokes=lastReceivedData.strokes.map((x,i)=>Object.assign(x.map(p=>[...p]),{width:lastReceivedData.widths?.[i]??2.5}));
+ strokes=lastReceivedData.strokes.map((x,i)=>Object.assign(x.map(p=>[...p]),{width:lastReceivedData.widths?.[i]??2.5,rainbow:lastReceivedData.colors?.[i]??false}));
  totalPoints=strokes.reduce((n,x)=>n+x.length,0);
  current=null;redraw();
 });
@@ -75,6 +78,7 @@ document.getElementById("leave-room").addEventListener("click",closeActive);
 document.getElementById("exit-internal").addEventListener("click",closeActive);
 
 function resetLobby(){
+ rainbow=false;eraseFrom=null;setTool("pen");
  starting=false;guestLink=null;token.value="";room.value="";
  $("text").value="";strokes=[];current=null;totalPoints=0;redraw();clearLocalMessages();
  $("guest-code").textContent="";$("hint").textContent="Privaten Raum antippen";
@@ -287,7 +291,16 @@ function xy(e){
  return [Math.max(0,Math.min(512,Math.round((e.clientX-b.left)*512/b.width))),
          Math.max(0,Math.min(170,Math.round((e.clientY-b.top)*170/b.height)))];
 }
-function line(points,context){
+function line(points,context,colorful=false){
+ context.strokeStyle="#111";
+ if(colorful){
+   for(let i=0;i<points.length;i++){
+     const [x,y]=points[i],end=points[i+1]||[x+.1,y];
+     context.strokeStyle="hsl("+((i*9)%360)+" 90% 42%)";
+     context.beginPath();context.moveTo(x,y);context.lineTo(...end);context.stroke();
+   }
+   return;
+ }
  if(!points.length)return;
  context.beginPath();context.moveTo(points[0][0],points[0][1]);
  for(const p of points.slice(1))context.lineTo(p[0],p[1]);
@@ -296,23 +309,65 @@ function line(points,context){
 }
 function redraw(){
  ctx.clearRect(0,0,512,170);ctx.lineWidth=selectedPenWidth;ctx.strokeStyle="#111";ctx.lineJoin="round";ctx.lineCap="round";
- for(const stroke of strokes){ctx.lineWidth=stroke.width??2.5;line(stroke,ctx);}
+ for(const stroke of strokes){ctx.lineWidth=stroke.width??2.5;line(stroke,ctx,stroke.rainbow);}
 }
-canvas.addEventListener("pointerdown",e=>{if(totalPoints>=MAX_POINTS)return;current=[xy(e)];current.width=selectedPenWidth;strokes.push(current);totalPoints++;canvas.setPointerCapture(e.pointerId);redraw();});
+// Clip local geometry so an erased line cannot be reconstructed from a sent draft.
+function eraseAt([x,y]){
+ const radius=selectedPenWidth+5,kept=[];
+ for(const stroke of strokes){
+   let part=null;
+   const add=pt=>{
+     if(!part){
+       part=Object.assign([],{width:stroke.width,rainbow:stroke.rainbow});
+       kept.push(part);
+     }
+     if(!part.length||part.at(-1)[0]!==pt[0]||part.at(-1)[1]!==pt[1])part.push(pt);
+   };
+   const outside=([a,b])=>(a-x)**2+(b-y)**2>radius**2;
+   if(outside(stroke[0]))add(stroke[0]);
+   for(let i=1;i<stroke.length;i++){
+     const [a,b]=stroke[i-1],[u,v]=stroke[i],dx=u-a,dy=v-b;
+     const len=dx*dx+dy*dy;
+     if(!len)continue;
+     const t=((x-a)*dx+(y-b)*dy)/len;
+     const range=(radius**2-(a+dx*t-x)**2-(b+dy*t-y)**2)/len;
+     if(range>0&&t+Math.sqrt(range)>=0&&t-Math.sqrt(range)<=1){
+       const cut=q=>[Math.round(a+dx*q),Math.round(b+dy*q)];
+       if(t-Math.sqrt(range)>0)add(cut(t-Math.sqrt(range)));
+       part=null;
+       if(t+Math.sqrt(range)<1)add(cut(t+Math.sqrt(range)));
+     }
+     if(outside(stroke[i]))add(stroke[i]);
+   }
+ }
+ const count=kept.reduce((n,s)=>n+s.length,0);
+ if(count<=MAX_POINTS){strokes=kept;totalPoints=count;}
+ else setStatus("Zeichnung voll. Letzten Strich rückgängig machen.");
+}
+canvas.addEventListener("pointerdown",e=>{
+ if(!e.isPrimary)return;
+ if(erasing){eraseFrom=xy(e);canvas.setPointerCapture(e.pointerId);eraseAt(eraseFrom);redraw();return;}
+ if(totalPoints>=MAX_POINTS)return;current=[xy(e)];current.width=selectedPenWidth;current.rainbow=rainbow;strokes.push(current);totalPoints++;canvas.setPointerCapture(e.pointerId);redraw();});
 canvas.addEventListener("pointermove",e=>{
+ if(!e.isPrimary)return;
+ if(eraseFrom){
+   const [x,y]=eraseFrom,[a,b]=xy(e),steps=Math.ceil(Math.hypot(a-x,b-y)/4);
+   for(let i=1;i<=steps;i++)eraseAt([x+(a-x)*i/steps,y+(b-y)*i/steps]);
+   eraseFrom=[a,b];redraw();return;
+ }
  if(!current||totalPoints>=MAX_POINTS)return;
  const p=xy(e),last=current[current.length-1];
  if(p[0]!==last[0]||p[1]!==last[1]){current.push(p);totalPoints++;redraw();}
 });
-for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,()=>{current=null;});
+for(const event of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(event,()=>{current=null;eraseFrom=null;});
 $("clear").addEventListener("click",()=>{strokes=[];current=null;totalPoints=0;redraw();});
 $("undo").addEventListener("click",()=>{
  const deleted=strokes.pop();if(deleted)totalPoints-=deleted.length;
  current=null;redraw();
 });
 function render(data,who){
- volatileMessages.push({widths:data.widths,nickname:sanitizeNickname(data.nickname),text:data.text,strokes:data.strokes.map(stroke=>stroke.map(point=>[...point]))});
- lastReceivedData={widths:data.widths,text:data.text||"",strokes:data.strokes.map(x=>x.map(p=>[...p]))};
+ volatileMessages.push({colors:data.colors,widths:data.widths,nickname:sanitizeNickname(data.nickname),text:data.text,strokes:data.strokes.map(stroke=>stroke.map(point=>[...point]))});
+ lastReceivedData={colors:data.colors,widths:data.widths,text:data.text||"",strokes:data.strokes.map(x=>x.map(p=>[...p]))};
  const div=document.createElement("article");
  const visualLines=data.strokes?.length?5:Math.max(2,Math.min(5,Math.ceil(Array.from(data.text||"").length/36)+1));
  div.className="entry lines-"+visualLines;
@@ -325,13 +380,14 @@ function render(data,who){
  if(Array.isArray(data.strokes)&&data.strokes.length){
    const painting=document.createElement("canvas");painting.width=512;painting.height=170;
    const context=painting.getContext("2d");context.strokeStyle="#111";context.lineWidth=2.5;context.lineJoin="round";context.lineCap="round";
-   for(const [i,stroke] of data.strokes.entries()){context.lineWidth=data.widths?.[i]??2.5;line(stroke,context);}
+   for(const [i,stroke] of data.strokes.entries()){context.lineWidth=data.widths?.[i]??2.5;line(stroke,context,data.colors?.[i]);}
    const image=document.createElement("img");image.alt="Gezeichnete Nachricht";image.src=painting.toDataURL("image/png");div.append(image);
  }
  messages.append(div);messages.scrollTop=messages.scrollHeight;
 }
 function valid(data){
  return validateDraft(data) &&
+  (data.colors===undefined||(Array.isArray(data.colors)&&data.colors.length===data.strokes.length&&data.colors.every(c=>typeof c==="boolean"))) &&
   (data.widths===undefined||(Array.isArray(data.widths)&&data.widths.length===data.strokes.length&&data.widths.every(w=>[1,2.5,5].includes(w)))) && typeof data.nickname==="string" &&
   sanitizeNickname(data.nickname)===data.nickname;
 }
@@ -385,7 +441,7 @@ $("send").addEventListener("click",async()=>{
   if(!mls?.active())return;
   const draft={v:1,text:$("text").value,
    nickname:sanitizeNickname($("nickname").value),
-   widths:strokes.map(s=>s.width??2.5),strokes:strokes.map(s=>s.map(p=>[...p]))};
+   colors:strokes.map(s=>!!s.rainbow),widths:strokes.map(s=>s.width??2.5),strokes:strokes.map(s=>s.map(p=>[...p]))};
   if(!draft.text.trim()&&!draft.strokes.length)return;
   try{
    if(!valid(draft))throw Error("Zeichnung oder Text ungültig");
@@ -416,7 +472,7 @@ $("pdf").addEventListener("click",async()=>{
  }catch(e){setStatus("PictoRust-Pixelexport fehlgeschlagen");}
  finally{control.disabled=false;}
 });
-$("erase").addEventListener("click",clearLocalMessages);
+$("erase").addEventListener("click",()=>{$("text").value="";$("clear").click();});
 window.addEventListener("beforeunload",closeActive);
 if(!legacyMode){
   securityPanel.querySelector("summary").textContent="Raum · Teilnehmer · PDF";

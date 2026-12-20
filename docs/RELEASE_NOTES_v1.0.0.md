@@ -16,6 +16,7 @@ On Linux with Rust, the wasm32-unknown-unknown target, wasm-pack 0.13.1 and Open
 - One-tap host entry, separate guest flow, no token fields in the default interface.
 - Guest approval bound to the invitation context and the exact OpenMLS KeyPackage. The comparison code is public verification data, never a password.
 - Device removal revokes WebSocket access, cancels pending recovery and updates the MLS group. Normal relay sessions reject legacy v2 traffic.
+- Pen widths survive copying and export. Tap the active pen to switch rainbow ink. The eraser cuts local strokes. CLEAR resets the draft and keeps chat history.
 - Locked Rust dependencies and a local launcher with a fresh secret by default.
 
 ## Session limits

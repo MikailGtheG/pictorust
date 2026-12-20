@@ -213,8 +213,12 @@ function drawBox(ctx, part, x, y, sprites, font) {
     for (const [index,stroke] of part.strokes.entries()) {
       diameter=part.widths?.[index]===5?2:1;
       if (!stroke.length) continue;
+      ctx.fillStyle=part.colors?.[index]?"hsl(0 90% 42%)":"#101010";
       if (stroke.length===1) pixelLine(stroke[0],stroke[0]);
-      for(let i=1;i<stroke.length;i++) pixelLine(stroke[i-1],stroke[i]);
+      for(let i=1;i<stroke.length;i++){
+        if(part.colors?.[index])ctx.fillStyle="hsl("+(((i-1)*9)%360)+" 90% 42%)";
+        pixelLine(stroke[i-1],stroke[i]);
+      }
     }
   }
 

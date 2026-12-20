@@ -146,8 +146,16 @@ try{
  await alice.locator("#copy-last").click();
  assert.equal(await alice.locator("#text").inputValue(),"Antwort ğ");
  assert.equal(await alice.locator("#drawing").evaluate(c=>c.getContext("2d").lineWidth),1);
+ const draftCanvas=alice.locator("#drawing");
+ const draftRect=await draftCanvas.boundingBox();
+ const beforeInk=await draftCanvas.evaluate(c=>c.toDataURL());
  await alice.locator("#eraser-tool").click();
- await alice.locator("#eraser-tool").click();
+ await alice.mouse.click(draftRect.x+60,draftRect.y+60);
+ assert.notEqual(await draftCanvas.evaluate(c=>c.toDataURL()),beforeInk);
+ const history=await alice.locator("#messages .entry").count();
+ await alice.locator("#erase").click();
+ assert.equal(await alice.locator("#text").inputValue(),"");
+ assert.equal(await alice.locator("#messages .entry").count(),history);
  const nickname=await alice.locator("#messages .entry").last().locator(".who").textContent();
  assert.equal(nickname,"Gast"); // Bob intentionally kept the default nickname
  // Print must keep original raster exporter, not new HTML cards.

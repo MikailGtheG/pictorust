@@ -55,25 +55,25 @@ function packDrawing(data){
   for(const [i,stroke] of data.strokes.entries()){
     const pen=[1,2.5,5].indexOf(data.widths[i]);
     for(const [j,[x,y]] of stroke.entries()){
-      bytes.push((j===0?128:0)|(pen<<2)|(x>>8),x&255,y);
+      bytes.push((j===0?128:0)|(data.colors?.[i]?16:0)|(pen<<2)|(x>>8),x&255,y);
     }
   }
-  const {strokes,widths,...rest}=data;
+  const {strokes,widths,colors,...rest}=data;
   return {...rest,ink:toBase64(Uint8Array.from(bytes))};
 }
 function unpackDrawing(data){
   if(data.ink===undefined)return data;
   if(typeof data.ink!=="string"||data.ink.length>4800)throw Error("Ungültige Zeichnung");
   const bytes=fromBase64(data.ink);
-  const strokes=[],widths=[];
+  const strokes=[],widths=[],colors=[];
   if(bytes.length%3)throw Error("Unvollständige Zeichnung");
   for(let i=0;i<bytes.length;i+=3){
     const flags=bytes[i],pen=[1,2.5,5][(flags>>2)&3];
-    if(flags&128){strokes.push([]);widths.push(pen);}
-    if((flags&112)||!pen||!strokes.length||pen!==widths.at(-1))throw Error("Ungültiger Stift");
+    if(flags&128){strokes.push([]);widths.push(pen);colors.push(!!(flags&16));}
+    if((flags&96)||!pen||!strokes.length||pen!==widths.at(-1))throw Error("Ungültiger Stift");
     strokes.at(-1).push([((flags&3)<<8)|bytes[i+1],bytes[i+2]]);
   }
-  return {...data,strokes,widths};
+  return {...data,strokes,widths,colors};
 }
 export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnect,onReady,onCode,onRequests,onMembers,onRecover}) {
   let client=null,ws=null,owner=false,joinSecret=null,ownerKey=null,
