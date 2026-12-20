@@ -193,6 +193,7 @@ function drawBox(ctx, part, x, y, sprites, font) {
       Math.round(y + 19 + (py / 170) * (height - 22))
     ];
     ctx.fillStyle = "#101010";
+    let diameter=1;
     function pixelLine(a, b) {
       let [x0,y0] = point(a);
       const [x1,y1] = point(b);
@@ -200,14 +201,17 @@ function drawBox(ctx, part, x, y, sprites, font) {
       const sx=x0<x1?1:-1,sy=y0<y1?1:-1;
       let err=dx-dy;
       for (;;) {
-        if (inside(x0,y0)) ctx.fillRect(x0,y0,1,1);
+        for(let ox=0;ox<diameter;ox++)for(let oy=0;oy<diameter;oy++){
+          if(inside(x0+ox,y0+oy))ctx.fillRect(x0+ox,y0+oy,1,1);
+        }
         if (x0===x1 && y0===y1) break;
         const e2=2*err;
         if(e2>-dy){err-=dy;x0+=sx;}
         if(e2<dx){err+=dx;y0+=sy;}
       }
     }
-    for (const stroke of part.strokes) {
+    for (const [index,stroke] of part.strokes.entries()) {
+      diameter=part.widths?.[index]===5?2:1;
       if (!stroke.length) continue;
       if (stroke.length===1) pixelLine(stroke[0],stroke[0]);
       for(let i=1;i<stroke.length;i++) pixelLine(stroke[i-1],stroke[i]);

@@ -66,7 +66,7 @@ document.getElementById("scroll-down").addEventListener("click",()=>messages.scr
 document.getElementById("copy-last").addEventListener("click",()=>{
  if(!lastReceivedData)return;
  $("text").value=lastReceivedData.text||"";
- strokes=lastReceivedData.strokes.map(x=>x.map(p=>[...p]));
+ strokes=lastReceivedData.strokes.map((x,i)=>Object.assign(x.map(p=>[...p]),{width:lastReceivedData.widths?.[i]??2.5}));
  totalPoints=strokes.reduce((n,x)=>n+x.length,0);
  current=null;redraw();
 });
@@ -296,9 +296,9 @@ function line(points,context){
 }
 function redraw(){
  ctx.clearRect(0,0,512,170);ctx.lineWidth=selectedPenWidth;ctx.strokeStyle="#111";ctx.lineJoin="round";ctx.lineCap="round";
- for(const stroke of strokes)line(stroke,ctx);
+ for(const stroke of strokes){ctx.lineWidth=stroke.width??2.5;line(stroke,ctx);}
 }
-canvas.addEventListener("pointerdown",e=>{if(totalPoints>=MAX_POINTS)return;current=[xy(e)];strokes.push(current);totalPoints++;canvas.setPointerCapture(e.pointerId);redraw();});
+canvas.addEventListener("pointerdown",e=>{if(totalPoints>=MAX_POINTS)return;current=[xy(e)];current.width=selectedPenWidth;strokes.push(current);totalPoints++;canvas.setPointerCapture(e.pointerId);redraw();});
 canvas.addEventListener("pointermove",e=>{
  if(!current||totalPoints>=MAX_POINTS)return;
  const p=xy(e),last=current[current.length-1];
@@ -311,8 +311,8 @@ $("undo").addEventListener("click",()=>{
  current=null;redraw();
 });
 function render(data,who){
- volatileMessages.push({nickname:sanitizeNickname(data.nickname),text:data.text,strokes:data.strokes.map(stroke=>stroke.map(point=>[...point]))});
- lastReceivedData={text:data.text||"",strokes:data.strokes.map(x=>x.map(p=>[...p]))};
+ volatileMessages.push({widths:data.widths,nickname:sanitizeNickname(data.nickname),text:data.text,strokes:data.strokes.map(stroke=>stroke.map(point=>[...point]))});
+ lastReceivedData={widths:data.widths,text:data.text||"",strokes:data.strokes.map(x=>x.map(p=>[...p]))};
  const div=document.createElement("article");
  const visualLines=data.strokes?.length?5:Math.max(2,Math.min(5,Math.ceil(Array.from(data.text||"").length/36)+1));
  div.className="entry lines-"+visualLines;
@@ -325,13 +325,14 @@ function render(data,who){
  if(Array.isArray(data.strokes)&&data.strokes.length){
    const painting=document.createElement("canvas");painting.width=512;painting.height=170;
    const context=painting.getContext("2d");context.strokeStyle="#111";context.lineWidth=2.5;context.lineJoin="round";context.lineCap="round";
-   for(const stroke of data.strokes)line(stroke,context);
+   for(const [i,stroke] of data.strokes.entries()){context.lineWidth=data.widths?.[i]??2.5;line(stroke,context);}
    const image=document.createElement("img");image.alt="Gezeichnete Nachricht";image.src=painting.toDataURL("image/png");div.append(image);
  }
  messages.append(div);messages.scrollTop=messages.scrollHeight;
 }
 function valid(data){
- return validateDraft(data) && typeof data.nickname==="string" &&
+ return validateDraft(data) &&
+  (data.widths===undefined||(Array.isArray(data.widths)&&data.widths.length===data.strokes.length&&data.widths.every(w=>[1,2.5,5].includes(w)))) && typeof data.nickname==="string" &&
   sanitizeNickname(data.nickname)===data.nickname;
 }
 $("connect").addEventListener("click",async()=>{
@@ -384,7 +385,7 @@ $("send").addEventListener("click",async()=>{
   if(!mls?.active())return;
   const draft={v:1,text:$("text").value,
    nickname:sanitizeNickname($("nickname").value),
-   strokes:strokes.map(s=>s.map(p=>[...p]))};
+   widths:strokes.map(s=>s.width??2.5),strokes:strokes.map(s=>s.map(p=>[...p]))};
   if(!draft.text.trim()&&!draft.strokes.length)return;
   try{
    if(!valid(draft))throw Error("Zeichnung oder Text ungültig");

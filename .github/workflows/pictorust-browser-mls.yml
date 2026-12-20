@@ -48,7 +48,8 @@ jobs:
           cargo test --locked --manifest-path server/Cargo.toml --all-targets
           cargo test --locked --manifest-path mls-lab/Cargo.toml --test client_api
           cargo check --locked --manifest-path mls-web/Cargo.toml --target wasm32-unknown-unknown
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: pack-cache
         with:
           path: ~/.cargo/bin/wasm-pack
           key: pictorust-wasm-pack-0.13.1-ubuntu24
@@ -57,6 +58,11 @@ jobs:
           if ! wasm-pack --version 2>/dev/null | grep -Fxq 'wasm-pack 0.13.1'; then
             cargo install wasm-pack --version 0.13.1 --locked
           fi
+      - uses: actions/cache/save@v4
+        if: steps.pack-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cargo/bin/wasm-pack
+          key: pictorust-wasm-pack-0.13.1-ubuntu24
       - name: Generate real browser-loadable OpenMLS package
         run: |
           wasm-pack build mls-web --target web --release --out-dir pkg
@@ -70,6 +76,27 @@ jobs:
           npx playwright install --with-deps chromium
           cargo build --release --locked --bin pictochat-relay
           sha256sum target/release/pictochat-relay ../mls-web/pkg/pictorust_mls_web{.js,_bg.wasm} | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Check private launcher and matching build outputs
+        run: |
+          set -euo pipefail
+          bash scripts/start-private.sh > "$RUNNER_TEMP/private-launch.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 240); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              tail -60 "$RUNNER_TEMP/private-launch.log"
+              exit 1
+            fi
+            if curl -fs http://127.0.0.1:8787/mls/healthz >/dev/null; then
+              curl -fsS http://127.0.0.1:8787/ > "$RUNNER_TEMP/private-index"
+              cmp "$RUNNER_TEMP/private-index" server/public/index.html
+              git diff --exit-code -- server/Cargo.lock mls-lab/Cargo.lock mls-web/Cargo.lock
+              exit 0
+            fi
+            sleep 1
+          done
+          tail -60 "$RUNNER_TEMP/private-launch.log"
+          exit 1
       - name: Execute real two-browser MLS group test
         working-directory: server
         env:

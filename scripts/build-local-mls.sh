@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build an internal, localhost-only PictoRust MLS preview bundle.
+# Build an internal, localhost-only PictoRust MLS bundle.
 # Does not upload artifacts or publish any third-party assets.
 set -euo pipefail
 umask 077

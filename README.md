@@ -50,31 +50,15 @@ operator behaves in practice.
   visible cryptography controls.
 - **Stay transparent:** Publish the implementation, tests, limitations,
   and proper credits for the upstream project.
-- **Earn trust, don't demand it:** PictoRust is not yet independently
-  security-audited or production-ready for sensitive conversations.
+- **Verify new guests:** Ask them for their eight-digit code by voice or in person.
 
-## Current release status
+## PictoRust 1.0.0 · Private self-hosting
 
-**PictoRust v0.2.0-rc.3** is a publicly available **source-code technical
-pre-release**, not a certified secure messenger. Automated browser tests
-cover the original UI, OpenMLS invitations, drawings, PDF export,
-HTTPS/WSS transport, and up to three guest reconnections per session while the group
-owner remains online.
+Run `bash scripts/start-private.sh` on Linux with Rust, wasm32-unknown-unknown, wasm-pack 0.13.1 and OpenSSL installed. Open http://127.0.0.1:8787/. Use [HTTPS for other devices](deploy/README.md).
 
-A stable release still needs secure, durable MLS state recovery after
-browser restarts, long-offline synchronization, stronger identity
-verification, independent security assessment, and real-device
-deployment testing.
+Choose a name, tap A–E and share the invitation. Each letter creates a separate private session. A guest opens the link, chooses a nickname and taps **Beitreten**. Enter the code the guest reads to you over a separate trusted channel. Refuse unexpected requests. Under **Raum · Teilnehmer · PDF** you can remove a device, export the chat or replace the invitation.
 
-The maintainer reports having received permission to use the required
-third-party materials. The precise redistribution scope for source,
-graphics, fonts, and modifications still needs to be documented before
-shipping licensed binary packages. See [CREDITS.md](CREDITS.md) and the
-[permissions record](docs/RIGHTS_RECORD.md).
-
-**References:** [Release notes](docs/RELEASE_NOTES_v0.2.0-rc.3.md) ·
-[Release readiness](docs/RELEASE_CANDIDATE.md) ·
-[Deployment guide](deploy/README.md).
+[Release notes](docs/RELEASE_NOTES_v1.0.0.md) · [Verification](docs/RELEASE_CANDIDATE.md)
 
 ---
 
@@ -116,48 +100,22 @@ Code-Review lässt sich das Verhalten eines Betreibers nicht beweisen.
   ohne Kryptografie-Menüs.
 - **Offen entwickeln:** Quellcode, Tests, Einschränkungen und Credits
   transparent dokumentieren.
-- **Vertrauen verdienen:** PictoRust ist noch nicht unabhängig
-  sicherheitsgeprüft und nicht für sensible Produktivchats freigegeben.
+- **Gäste prüfen:** Lass dir den achtstelligen Code persönlich oder telefonisch vorlesen.
 
-## Aktueller Release-Stand
+## PictoRust 1.0.0 · Eigenbetrieb
 
-**PictoRust v0.2.0-rc.3** ist als öffentliche
-**Quellcode-Technical-Preview** erschienen, nicht als Stable Release.
-Automatisierte Tests prüfen die Originaloberfläche, MLS-Einladungen,
-Zeichnungen, PDF, HTTPS/WSS und bis zu drei Wiederverbindungen pro
-Gastsitzung, solange der Gruppeninhaber online bleibt. Einladungen gelten
-15 Minuten ab Erstellung, höchstens bis zum Raumende. „Link erneuern“
-sperrt den alten Link auch für spätere Wiederverbindungen. Bereits
-angenommene Anfragen und laufende Chats bleiben bestehen.
+Für Linux brauchst du Rust mit dem Ziel `wasm32-unknown-unknown`, wasm-pack 0.13.1 und OpenSSL.
 
-Für Stable fehlen insbesondere die sichere MLS-Wiederherstellung nach
-Browserneustarts, längere Offline-Synchronisierung, stärkere
-Identitätsprüfung, ein unabhängiger Security-Review und reale
-Geräte-/Deployment-Tests.
+```sh
+bash scripts/start-private.sh
+```
 
-Die Projektverantwortlichen geben an, eine Nutzungserlaubnis für die
-benötigten Materialien erhalten zu haben. Ihr genauer Umfang muss
-vor der Verteilung von Binärpaketen dokumentiert sein.
-Siehe [CREDITS.md](CREDITS.md) und
-[Rechte-Nachweis](docs/RIGHTS_RECORD.md).
+Öffne http://127.0.0.1:8787/. Für weitere Geräte brauchst du [HTTPS](deploy/README.md).
+Trage deinen Namen ein und tippe auf A–E. Jede Auswahl erstellt einen eigenen privaten Raum. Kopiere die Einladung und teile sie privat. Dein Gast tippt auf **Beitreten** und liest dir die acht Ziffern über einen zweiten, vertrauten Kanal vor. Gib den Code ein und tippe auf **Zulassen**. Unter **Raum · Teilnehmer · PDF** kannst du Geräte entfernen, den Link erneuern oder den Verlauf als PDF exportieren.
 
----
+Der Raum läuft höchstens sechs Stunden. Ein neuer Link gilt 15 Minuten. Der Verlauf und die Sitzungsschlüssel bleiben im Arbeitsspeicher. Wenn der Gastgeber neu lädt oder ausfällt, erstellt er einen neuen Raum. Es gibt keine Offline-Zustellung und kein Schlüsselarchiv.
 
-## OpenMLS in the original Nintendo DS interface
-
-Open `http://127.0.0.1:8787/` after building the WASM client. The DS sprites, keyboard
-hitboxes, chat frames and print renderer are unchanged. The default client
-on that page now uses the Rust OpenMLS WebAssembly adapter, and existing
-room/create/connect/invite/send controls. Owners can rotate their link in the invitation panel.
-A local visual regression mode retains the prior experimental v2 transport
-under `/?legacy=1`; the public HTTPS server rejects v2 frames entirely.
-
-A room owner selects A–E, creates a temporary room and copies the existing
-invite link. The link contains a random invitation secret and creator key
-in the URL **fragment** (never the HTTP path); a guest opens it, automatically
-gets a verified OpenMLS Welcome and an individual relay bearer, and uses the
-same original chat interface. Owner-only authenticated group changes and
-per-device relay revocation are enforced in the Rust/WASM clients and relay.
+## OpenMLS sessions
 
 **Invitation lifetime.** A new guest can request admission for 15 minutes
 from link creation or until the room expires, whichever comes first.
@@ -179,7 +137,7 @@ verifies a three-peer group, original DS keyboard/drawings/PDF and the
 live two-browser invite/recovery path, over both localhost HTTP and a
 real HTTPS/WSS test proxy. The [operational deployment guide](deploy/README.md)
 documents Caddy TLS termination, exact allowed Origin, a restricted systemd
-service and the remaining release blockers.
+service and session boundaries.
 
 For local testing on Linux with Rust, wasm-pack and OpenSSL:
 
@@ -194,12 +152,7 @@ The original interface is at `/`; the separate `/mls` page is now only an
 engineering diagnostic view. `GET /mls/healthz` returns HTTP 503 until
 the required real WASM/JS files are present.
 
-**Not production security/a public release:** Invitation links are bearer
-capabilities and must be delivered through trusted channels. No persistent
-encrypted MLS device-state backup, offline missed-Commit catch-up, owner
-recovery, independently reviewed identity directory, independent security
-assessment or proven third-party asset distribution permission exists yet.
-A successful CI build does not substitute for those requirements.
+**Trust model.** Deploy the source on a host you trust. The relay controls admission and serves the browser code. It can observe traffic timing, room IDs and membership events. A guest code identifies a specific pending key package. Confirm the person separately. No independent audit is claimed.
 
 ## Visual verification
 

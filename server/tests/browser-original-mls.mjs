@@ -9,6 +9,7 @@ const browser=await chromium.launch({headless:true,args:["--no-sandbox"]});
 try{
  const ctx=await browser.newContext({ignoreHTTPSErrors:true,permissions:["clipboard-read","clipboard-write"],
    viewport:{width:1200,height:1000}});
+ ctx.setDefaultTimeout(15000);
  const alice=await ctx.newPage(), bob=await ctx.newPage();
  await bob.addInitScript(()=>{
    const Native=window.WebSocket;
@@ -29,6 +30,27 @@ try{
  await alice.waitForFunction(()=>document.querySelectorAll("#touch-keys button[data-original-hitbox]").length===50);
  await alice.locator("#nickname").fill("Alice");
  await alice.locator("#picto").screenshot({path:"screenshots/mls/lobby-v1.png"});
+ const mobile=await browser.newPage({viewport:{width:375,height:720},hasTouch:true,isMobile:true,ignoreHTTPSErrors:true});
+ mobile.setDefaultTimeout(15000);
+ await mobile.goto(origin,{waitUntil:"networkidle"});
+ assert.equal(await mobile.locator("#security-panel").isVisible(),false);
+ for(const letter of "ABCDE"){
+   const button=mobile.locator('[data-room-letter="'+letter+'"]');
+   const rect=await button.boundingBox();
+   assert.ok(rect&&rect.y>=0&&rect.y+rect.height<=720&&rect.width>160);
+   assert.ok(await button.evaluate(el=>{
+     const b=el.getBoundingClientRect();
+     return document.elementFromPoint(b.x+b.width/2,b.y+b.height/2)===el;
+   }));
+ }
+ await mobile.screenshot({path:"screenshots/mls/mobile-v1.png"});
+ await mobile.locator('[data-room-letter="E"]').tap();
+ await mobile.locator("#quick").waitFor();
+ await mobile.locator("#text").fill("Mobil");
+ await mobile.locator("#send").tap();
+ await mobile.locator("#messages").getByText("Mobil",{exact:true}).waitFor();
+ await mobile.screenshot({path:"screenshots/mls/mobile-room-v1.png"});
+ await mobile.close();
  await alice.locator('[data-room-letter="B"]').click();
  await alice.waitForFunction(()=>document.querySelector("#token").value.length===64);
 
@@ -94,11 +116,17 @@ try{
  await bob.locator("#text").fill("Antwort ");
  await bob.locator('#international-keys button[data-char="ğ"]').click();
  await bob.locator("#pen-tool").click();
+ await bob.locator("#big-pen-tool").click();
  const rect=await bob.locator("#drawing").boundingBox();
  assert.ok(rect);
  await bob.mouse.move(rect.x+20,rect.y+10);
  await bob.mouse.down();
  await bob.mouse.move(rect.x+100,rect.y+55,{steps:10});
+ await bob.mouse.up();
+ await bob.locator("#small-pen-tool").click();
+ await bob.mouse.move(rect.x+20,rect.y+60);
+ await bob.mouse.down();
+ await bob.mouse.move(rect.x+100,rect.y+60,{steps:10});
  await bob.mouse.up();
  const draftText=await bob.locator("#text").inputValue();
  assert.equal(draftText,"Antwort ğ","original multilingual touch key must input into the real drawing draft");
@@ -115,10 +143,16 @@ try{
    throw e;
  }
  assert.ok((await alice.locator("#messages").textContent()).includes("Antwort ğ"));
+ await alice.locator("#copy-last").click();
+ assert.equal(await alice.locator("#text").inputValue(),"Antwort ğ");
+ assert.equal(await alice.locator("#drawing").evaluate(c=>c.getContext("2d").lineWidth),1);
+ await alice.locator("#eraser-tool").click();
+ await alice.locator("#eraser-tool").click();
  const nickname=await alice.locator("#messages .entry").last().locator(".who").textContent();
  assert.equal(nickname,"Gast"); // Bob intentionally kept the default nickname
  // Print must keep original raster exporter, not new HTML cards.
  await alice.evaluate(()=>{window.print=()=>{};});
+ await alice.locator("#security-panel summary").click();
  await alice.locator("#pdf").click();
  await alice.waitForFunction(()=>document.querySelectorAll("#pixel-print .pixel-page").length>=1);
  await alice.locator("#picto").screenshot({path:"screenshots/mls/mls-original-ui-authenticated.png",
@@ -181,11 +215,12 @@ try{
  assert.equal(await bob.evaluate(()=>window.__pictorustTestSockets.length),4);
  await alice.locator("#people button").last().click();
  await third.waitForFunction(()=>!document.querySelector("#lobby").hidden,null,{timeout:15000});
+ assert.equal(await third.locator("#messages .entry").count(),0);
  await alice.locator("#text").fill("Nicht behalten");
  await alice.locator("#exit-internal").click();
  assert.equal(await alice.locator("#text").inputValue(),"");
  assert.equal(await alice.locator("#messages .entry").count(),0);
  assert.equal(await alice.locator("#token").inputValue(),"");
  assert.deepEqual(failures,[]);
- console.log("OpenMLS behind unchanged original DS UI: invitation, text, drawings, PDF and authenticated fresh-key recovery passed");
+ console.log("OpenMLS private rooms with original DS controls: invitation, text, drawings, PDF and authenticated fresh-key recovery passed");
 }finally{await browser.close();}

@@ -1,19 +1,11 @@
-# PictoRust internet deployment (experimental, unreviewed)
+# PictoRust 1.0 · Private HTTPS deployment
 
-This configuration exposes the *existing* PictoRust interface and endpoint-side
-OpenMLS through one HTTPS origin. **Not a public release approval.**
-
-## Prerequisites
-
-A domain you control pointed to the machine, inbound TCP 80/443, a Linux host
-with a maintained Caddy release, Rust and wasm-pack build tools, and
-appropriate rights to all bundled legacy artwork and fonts. Run only the
-same-origin Rust relay and Caddy on one machine; do not expose TCP 8787.
+Use a maintained Linux host, Rust, the wasm32-unknown-unknown target, wasm-pack 0.13.1, OpenSSL and Caddy. Keep the relay on loopback. Restrict access to your network or VPN at the proxy or firewall. Serve the page and WebSockets through the same HTTPS origin. A local-only test is available with `bash scripts/start-private.sh`.
 
 1. On a build host, run `bash scripts/build-local-mls.sh`. Install the resulting
    `build/pictorust-mls-local/pictochat-relay` into
    `/opt/pictorust/pictochat-relay`, and the two generated JS/WASM files into
-   `/opt/pictorust/mls/`. Do not distribute unauthorized artwork.
+   `/opt/pictorust/mls/`.
 2. Create a locked `pictorust` service account without shell login.
    Install `deploy/pictorust.service` at
    `/etc/systemd/system/pictorust.service`.
@@ -32,8 +24,9 @@ same-origin Rust relay and Caddy on one machine; do not expose TCP 8787.
    then external `curl --fail https://chat.example.org/mls/healthz`.
    Ensure `curl http://PUBLIC_IP:8787/` fails.
 6. On two independent devices, use the original page, choose the A–E room,
-   copy the existing invite link, open it on the other device, and verify
-   E2EE. Do not use a direct HTTP link for non-loopback devices.
+   copy the invitation and open it on the guest device. Tap **Beitreten**.
+   Confirm the eight digits by voice, enter them on the owner device and
+   select **Zulassen**. Verify messages in both directions. Use HTTPS.
 
 ## Security architecture and limits
 
@@ -69,10 +62,12 @@ same-origin Rust relay and Caddy on one machine; do not expose TCP 8787.
   invitees. If the owner's browser dies, the process-local owner-held
   group state is lost; restarting the server invalidates transient pending
   joins and device-token registrations.
-- A reverse proxy is **not** an independent security audit. Before an open
-  beta, complete rate limiting by source, security review, load testing,
-  key-recovery design, legal review of Nintendo assets and dependency
-  scanning.
+- The normal relay requires MLS frames. Never set PICTORUST_LOCAL_VISUAL_TEST
+  in this deployment. The legacy transport exists only for isolated UI tests.
+- Remove devices under **Raum · Teilnehmer · PDF**. Removing a device does
+  not recall previously delivered content. Rotate the invitation separately.
+- Trust the host serving browser code. The comparison code is derived from
+  public data. It requires an independent conversation with the guest.
 
 ## Rollback
 
