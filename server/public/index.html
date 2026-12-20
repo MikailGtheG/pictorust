@@ -357,7 +357,7 @@ button:disabled{opacity:.5;cursor:default}
 <style>
 @media screen {
 body:not(.legacy) #page{padding:6px 4px;gap:6px}
-body:not(.legacy) #picto{width:min(512px,calc(100vw - 12px),calc((100dvh - 114px)*2/3))}
+body:not(.legacy) #picto{width:min(512px,calc(100vw - 12px),calc((100dvh - 150px)*2/3))}
 body:not(.legacy) #statusbar,body:not(.legacy) .warning,body:not(.legacy) #new-room,body:not(.legacy) #connect,body:not(.legacy) .lobby-note{display:none}
 body:not(.legacy) #security-panel{width:min(512px,calc(100vw - 12px));font-size:14px}
 body:not(.legacy) #security-panel summary{cursor:pointer;background:#eeeef5;padding:8px;text-align:center}
@@ -456,9 +456,9 @@ body:not(.legacy) #quick,body:not(.legacy) #security-panel summary,#guest-join,#
  background:linear-gradient(#fff 0 48%,#e0e0ec 48% 88%,#c2c2d2 88%);color:#22224d;
  font:normal 16px nds,monospace;border:2px solid #56566b;border-radius:3px;box-shadow:1px 2px #3338;cursor:pointer
 }
-body:not(.legacy) #quick,body:not(.legacy) #security-panel{width:min(512px,calc(100vw - 12px),calc((100dvh - 114px)*2/3));margin:0}
+body:not(.legacy) #quick,body:not(.legacy) #security-panel{width:min(512px,calc(100vw - 12px),calc((100dvh - 150px)*2/3));margin:0}
 body:not(.legacy) #quick{min-height:37px}
-body:not(.legacy) #notice{position:static;width:min(512px,96vw);padding:4px 8px;box-shadow:none}
+body:not(.legacy) #notice{position:static;width:min(512px,calc(100vw - 12px),calc((100dvh - 150px)*2/3));padding:3px 4px;box-shadow:none;font-size:14px;line-height:1.15}
 body:not(.legacy) #security-panel summary{font-size:16px;padding:8px}
 body:not(.legacy) #quick:active,body:not(.legacy) #security-panel summary:active,#guest-join:active{background:#c9c9ed;box-shadow:inset 1px 2px #5559}
 #access,#notice,#people{border:2px solid #151580;background:#fafaff;box-shadow:2px 2px #3338;color:#121257}
@@ -467,7 +467,7 @@ body:not(.legacy) #quick:active,body:not(.legacy) #security-panel summary:active
 #access input,#guest-code{font-family:nds,monospace;font-weight:400}
 #access input{letter-spacing:3px;border:1px solid #37378e;padding:5px}
 #notice{font-size:15px;bottom:6px}
-@media(max-height:500px){body:not(.legacy) #quick,body:not(.legacy) #security-panel{width:min(320px,calc(100vw - 12px))}}
+@media(max-height:500px){body:not(.legacy) #notice,body:not(.legacy) #quick,body:not(.legacy) #security-panel{width:min(320px,calc(100vw - 12px))}}
 </style>
 <style>
 #keyboard-japanese,#keyboard-symbols,#keyboard-emojis{left:.78125%;width:5.46875%;height:7.2916667%!important}
@@ -482,7 +482,7 @@ body:not(.legacy) #quick:active,body:not(.legacy) #security-panel summary:active
  linear-gradient(#77778c,#77778c) center 87%/52% 12% no-repeat,#fafaff
 }
 #tool-rail #text-tool[aria-pressed=true]::after{border-color:#06068c;background-color:#c4c4ef}
-body.legacy #text-tool{display:none}
+body.legacy #text-tool,.bottom-screen[inert] #tool-rail #text-tool{display:none}
 #tool-rail #text-tool[aria-pressed=true]{background:none;outline:none}
 #special-keys{position:absolute;inset:0;pointer-events:none;z-index:2;image-rendering:pixelated;background:center/100% 100% no-repeat}
 #special-keys button{position:absolute;pointer-events:auto;font-size:0;background:transparent;color:transparent;border:0;padding:0;min-height:0;min-width:0}

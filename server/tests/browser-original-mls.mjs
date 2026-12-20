@@ -34,6 +34,7 @@ try{
  mobile.setDefaultTimeout(15000);
  await mobile.goto(origin,{waitUntil:"networkidle"});
  assert.equal(await mobile.locator("#security-panel").isVisible(),false);
+ assert.equal(await mobile.locator("#text-tool").isVisible(),false);
  for(const letter of "ABCDE"){
    const button=mobile.locator('[data-room-letter="'+letter+'"]');
    const rect=await button.boundingBox();
@@ -67,6 +68,7 @@ try{
  await mobile.locator("#text").fill("Ğğ Şş İı ÄÖÜ ß");
  await mobile.locator("#send").tap();
  await mobile.locator("#messages").getByText("Ğğ Şş İı ÄÖÜ ß",{exact:true}).waitFor();
+ assert.ok(await mobile.locator("#notice").evaluate(el=>el.hidden||el.getBoundingClientRect().bottom<=innerHeight),"status fits compact viewport");
  await mobile.screenshot({path:"screenshots/mls/compact-ui.png"});
  const tap=selector=>mobile.locator(selector).tap();
  await tap("#text-tool");
@@ -108,6 +110,7 @@ try{
  const ownerRoom=await alice.locator("#room").inputValue();
  async function admit(page,link,deny=false){
    await page.goto(link,{waitUntil:"domcontentloaded"});
+   if(deny)await page.locator("#picto").screenshot({path:"screenshots/mls/guest-lobby.png"});
    await page.locator("#guest-join").click();
    await page.waitForFunction(()=>document.querySelector("#guest-code").textContent.length===8);
    const code=await page.locator("#guest-code").textContent();

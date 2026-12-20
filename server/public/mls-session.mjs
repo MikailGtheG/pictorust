@@ -298,7 +298,7 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
       await this.rotateLink();
       if(closed)return;
       pendingPoll=setInterval(handlePending,700);
-      status("MLS verschlüsselt · Einladung kann kopiert werden");
+      status("MLS verschlüsselt · Raum geöffnet");
     },
     async approve(code){
       if(!owner||closed||!/^\d{8}$/.test(code))return false;
