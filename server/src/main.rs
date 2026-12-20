@@ -1,6 +1,4 @@
-//! Development-only loopback WebSocket relay.
-//! Client-side experimental AES-GCM with bearer room admission. No verified identities,
-//! automatic key distribution, forward secrecy, or TLS yet.
+//! Loopback relay serving the browser MLS client and local legacy test UI.
 mod admissions;
 mod invites;
 use invites::InviteBroker;
@@ -446,12 +444,13 @@ async fn request_join(
         return Err(StatusCode::FORBIDDEN);
     }
     // Only the actual previous device bearer may request a replacement leaf.
-    let previous_leaf=match data.previous_token {
-        Some(ref bearer)=>Some(state.admissions.leaf_for_token(&room_id,bearer)
-            .ok_or(StatusCode::FORBIDDEN)?),
-        None=>None,
-    };
-    let id=state.invitations.request(&room_id,&data.secret,&data.key_package,previous_leaf)
+    let id=state.invitations.request(&room_id,&data.secret,&data.key_package,||{
+        match data.previous_token.as_deref() {
+            Some(bearer)=>state.admissions.leaf_for_token(&room_id,bearer)
+                .map(Some).ok_or("invalid previous admission"),
+            None=>Ok(None),
+        }
+    })
         .map_err(|_|StatusCode::FORBIDDEN)?;
     Ok(Json(JoinReceipt{id}))
 }

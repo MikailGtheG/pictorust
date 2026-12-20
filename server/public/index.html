@@ -504,7 +504,7 @@ button:disabled{opacity:.5;cursor:default}
   <summary>Raum-Einladung · Kryptografische Sitzung · Einstellungen</summary>
   <section class="settings" aria-label="Raumzugang">
     <div><label for="room">Room ID</label><input id="room" minlength="32" maxlength="32" spellcheck="false" autocomplete="off"><button id="copy-room" type="button">Raum-ID kopieren</button></div>
-    <div><label for="token">Einladungstoken</label><input id="token" type="password" maxlength="64" autocomplete="off" spellcheck="false"><button id="copy-invite" type="button">Einladung kopieren</button></div>
+    <div><label for="token">Einladungstoken</label><input id="token" type="password" maxlength="64" autocomplete="off" spellcheck="false"><button id="copy-invite" type="button">Einladung kopieren</button><button type="button" id="renew-invite" hidden title="Sperrt den alten Link auch für spätere Wiederverbindungen. Bereits begonnene Beitritte laufen weiter.">Link erneuern</button></div>
     <div><label for="e2ee-key">Separater Chat-Schlüssel (AES-GCM V2, nicht MLS)</label><input id="e2ee-key" type="password" maxlength="64" autocomplete="off" spellcheck="false"><button id="generate-key" type="button">Schlüssel erzeugen</button><button id="show-key" type="button">Anzeigen / verbergen</button></div>
     <div><label>Eigener temporärer Geräte-Fingerprint</label><output id="own-fingerprint">Wird erzeugt …</output><button id="new-identity" type="button">Neue Sitzungsidentität</button></div>
     <div><label for="trusted-fingerprints">Unabhängig verifizierte Fingerprints anderer Teilnehmer</label><input id="trusted-fingerprints" autocomplete="off" spellcheck="false"></div>

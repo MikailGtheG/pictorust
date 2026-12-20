@@ -105,10 +105,11 @@ try{
  // Simulate a genuine lost transport while the owner remains online.
  // Rejoin MUST rotate the guest's MLS identity, remove its old leaf,
  // revoke its old WebSocket bearer and verify the owner again.
- const oldBearer=await bob.evaluate(()=>window.__pictorustTestProtocols[0][1]);
+ for(let attempt=1;attempt<=3;attempt++){
+ const oldBearer=await bob.evaluate(()=>window.__pictorustTestProtocols.at(-1)[1]);
  assert.match(oldBearer,/^auth\.[0-9a-f]{64}$/);
- await bob.evaluate(()=>window.__pictorustTestSockets[0].close(4001,"transport-interruption"));
- await bob.waitForFunction(()=>document.querySelector("#status").textContent.includes("MLS wiederverbunden"),
+ await bob.evaluate(old=>{window.__oldBearer=old;window.__pictorustTestSockets.at(-1).close(4001,"transport-interruption");},oldBearer);
+ await bob.waitForFunction(()=>document.querySelector("#status").textContent.includes("MLS wiederverbunden") && window.__pictorustTestProtocols.at(-1)[1]!==window.__oldBearer,
    null,{timeout:45000});
  const newBearer=await bob.evaluate(()=>window.__pictorustTestProtocols.at(-1)[1]);
  assert.match(newBearer,/^auth\.[0-9a-f]{64}$/);
@@ -121,14 +122,32 @@ try{
    socket.onopen=()=>{clearTimeout(timeout);socket.close();resolve(false);};
  }),{room:ownerRoom,oldBearer});
  assert.equal(revokedRejected,true,"old member token must be revoked during rejoin");
- await alice.locator("#text").fill("Wiederherstellung mit neuer MLS-Epoche");
+ await alice.locator("#text").fill("Neue MLS-Epoche "+attempt);
  await alice.locator("#send").click();
- await bob.locator("#messages").getByText("Wiederherstellung mit neuer MLS-Epoche")
+ await bob.locator("#messages").getByText("Neue MLS-Epoche "+attempt)
    .waitFor({timeout:12000});
- await bob.locator("#text").fill("Antwort nach sicherer Wiederverbindung");
+ await bob.locator("#text").fill("Antwort nach Wiederverbindung "+attempt);
  await bob.locator("#send").click();
- await alice.locator("#messages").getByText("Antwort nach sicherer Wiederverbindung")
+ await alice.locator("#messages").getByText("Antwort nach Wiederverbindung "+attempt)
    .waitFor({timeout:12000});
+ }
+ await alice.locator("#security-panel").evaluate(el=>el.open=true);
+ await alice.locator("#renew-invite").click();
+ await alice.waitForFunction(()=>document.querySelector("#status").textContent.includes("Alter Link gesperrt"));
+ await alice.locator("#copy-invite").click();
+ const fresh=await alice.evaluate(()=>navigator.clipboard.readText());
+ assert.notEqual(fresh,invite);
+ const denied=await alice.evaluate(async url=>{
+   const args=new URL(url).hash.slice(1);
+   const p=new URLSearchParams(args);
+   return (await fetch("/mls/join/request/"+p.get("room"),{method:"POST",
+     headers:{"Content-Type":"application/json"},
+     body:JSON.stringify({secret:p.get("invite"),key_package:"AQID"})})).status;
+ },invite);
+ assert.equal(denied,403);
+ await bob.locator("#text").fill("Nach Linkwechsel");
+ await bob.locator("#send").click();
+ await alice.locator("#messages").getByText("Nach Linkwechsel").waitFor({timeout:12000});
  assert.deepEqual(failures,[]);
  console.log("OpenMLS behind unchanged original DS UI: invitation, text, drawings, PDF and authenticated fresh-key recovery passed");
 }finally{await browser.close();}

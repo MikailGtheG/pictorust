@@ -62,6 +62,7 @@ document.getElementById("leave-room").addEventListener("click",closeActive);
 document.getElementById("exit-internal").addEventListener("click",closeActive);
 
 function closeActive(){
+ $("renew-invite").hidden=true;
  if(mls){mls.close();mls=null;enabled(false);clearLocalMessages();setStatus("MLS-Sitzung beendet");}
  else socket?.close();
 }
@@ -72,7 +73,7 @@ function createMlsHooks(){
    onStatus:setStatus,
    onMessage:(data)=>{if(valid(data))render(data,data.nickname+" · MLS");},
    onReady:()=>{enabled(true);setStatus("Verbunden · OpenMLS Ende-zu-Ende");},
-   onDisconnect:()=>{enabled(false);setStatus("MLS unterbrochen · erneute Einladung erforderlich");}
+   onDisconnect:()=>{$("renew-invite").hidden=true;enabled(false);setStatus("MLS unterbrochen · erneute Einladung erforderlich");}
  });
 }
 room.value=randomRoomId();
@@ -90,12 +91,22 @@ $("new-room").addEventListener("click",async()=>{
  }catch{setStatus("Raumerstellung fehlgeschlagen. Läuft der lokale Rust-Server?");}
  finally{$("new-room").disabled=false;}
 });
+$("renew-invite").addEventListener("click",async()=>{
+ const session=mls,button=$("renew-invite");
+ if(!session?.active()||button.disabled)return;
+ button.disabled=true;
+ try{
+  await session.rotateLink();
+  if(session===mls)setStatus("Alter Link gesperrt. Neue Einladung jetzt kopieren (15 Minuten gültig).");
+ }catch(e){if(session===mls)setStatus("Erneuern fehlgeschlagen. Bitte erneut versuchen.");}
+ finally{button.disabled=false;}
+});
 $("copy-invite").addEventListener("click",async()=>{
  if(!legacyMode){
   try{
    if(!mls?.active())throw Error("Zuerst einen Raum erstellen und verbinden");
    await navigator.clipboard.writeText(mls.invitationUrl(selectedRoomLetter));
-   setStatus("Privaten Einladungslink kopiert. Nur an gewünschte Teilnehmer weitergeben.");
+   setStatus("Link kopiert. Gültig für 15 Minuten ab Erstellung, höchstens bis zum Raumende.");
   }catch(e){setStatus(e.message);}
   return;
  }
@@ -280,7 +291,7 @@ $("connect").addEventListener("click",async()=>{
   }
   mls=createMlsHooks();
   $("connect").disabled=true;setStatus("OpenMLS wird gestartet …");
-  try{await mls.startOwner();}
+  try{await mls.startOwner();if(mls?.active())$("renew-invite").hidden=false;}
   catch(e){mls?.close();mls=null;enabled(false);setStatus("MLS-Start fehlgeschlagen: "+e.message);}
   return;
  }

@@ -27,6 +27,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  visual:
+    uses: ./.github/workflows/pictochat-browser-screenshots.yml
   wasm-browser:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -44,6 +46,7 @@ jobs:
       - name: Compile OpenMLS WASM target and verify native API
         run: |
           set -euo pipefail
+          cargo build --release --manifest-path server/Cargo.toml --bin pictochat-relay
           cargo test --manifest-path server/Cargo.toml --all-targets
           cargo test --manifest-path mls-lab/Cargo.toml --test client_api
           cargo check --manifest-path mls-web/Cargo.toml --target wasm32-unknown-unknown

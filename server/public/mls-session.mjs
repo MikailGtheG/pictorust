@@ -42,7 +42,7 @@ export function consumeMlsLink(){
 export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnect,onReady}) {
   let client=null,ws=null,owner=false,joinSecret=null,ownerKey=null,
       pendingPoll=null,closed=false,receiveQueue=Promise.resolve(),
-      joinInvite=null,memberToken=null,rejoinAttempts=0,rejoining=false;
+      joinInvite=null,memberToken=null,linkDeadline=0,rejoinAttempts=0,rejoining=false;
   const sent=new Set(),processed=new Set();
   const status=s=>onStatus?.(s);
   const auth=()=>({Authorization:"Bearer "+token()});
@@ -50,6 +50,8 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
     const response=await fetch(url,{method:"POST",cache:"no-store",
       headers:{"Content-Type":"application/json",...headers},
       body:JSON.stringify(payload)});
+    if(response.status===403&&url.startsWith("/mls/join/request/"))
+      throw Error("Beitritt abgelehnt. Bitte aktuellen Link anfordern.");
     if(!response.ok)throw Error("MLS Server "+response.status);
     return response;
   };
@@ -79,9 +81,9 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
         if(!opened){reject(Error("Verbindung unterbrochen"));return;}
         if(closed)return;
         // Never reuse a potentially stale MLS epoch after a transport gap.
-        // Only a guest with its previously issued member bearer may do one
+        // Only a guest with its previously issued member bearer may request a
         // bounded replacement, verified by the owner and the Rust relay.
-        if(!owner && joinInvite && memberToken && !rejoining && rejoinAttempts<1){
+        if(!owner && joinInvite && memberToken && !rejoining && rejoinAttempts<3){
           rejoinAttempts++;
           rejoining=true;
           client?.mark_transport_interrupted();
@@ -92,9 +94,10 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
           client?.dispose();client=null;
           sent.clear();processed.clear();receiveQueue=Promise.resolve();
           (async()=>{
-            await sleep(700);
+            await sleep(700*rejoinAttempts);
             if(closed)return;
             await joinWithInvite(invite,previous);
+            if(closed)return;
             rejoining=false;
             status("MLS wiederverbunden · neue Schlüssel bestätigt");
           })().catch(e=>fail("Sichere Wiederverbindung fehlgeschlagen: "+(e?.message||String(e))));
@@ -105,7 +108,7 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
       socket.onmessage=event=>{
         if(!(event.data instanceof ArrayBuffer))return fail("Ungültige Transportdaten");
         receiveQueue=receiveQueue.then(()=>{
-          if(closed||!client||!client.synchronized())return;
+          if(closed||socket!==ws||!client||!client.synchronized())return;
           const bytes=new Uint8Array(event.data);
           if(bytes.length>MAX_WIRE||bytes.length<3||bytes[0]!==3||
              ![1,2].includes(bytes[1]))throw Error("Ungültiger MLS-Rahmen");
@@ -178,6 +181,7 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
       if(client||closed)throw Error("MLS-Sitzung bereits gestartet");
       if(previousToken && !validHex(previousToken,64))throw Error("Vorheriger Gerätezugang ungültig");
       const C=await loadWasm();
+      if(closed)return;
       client=new C(name());
       const publicPackage=client.key_package();
       const req=await post("/mls/join/request/"+invite.room,{
@@ -191,10 +195,12 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
       let joined=null;
       while(Date.now()<until&&!closed){
         await sleep(450);
+        if(closed)return;
         const r=await post("/mls/join/result/"+invite.room+"/"+id,{secret:invite.secret});
         if(r.status===202)continue;
         joined=await r.json();break;
       }
+      if(closed)return;
       if(!joined)throw Error("Einladung abgelaufen. Gruppeninhaber muss online sein");
       if(!validHex(joined.token,64))throw Error("Ungültiger Mitgliederzugang");
       client.accept_welcome(fromBase64(joined.welcome),fromBase64(joined.tree));
@@ -214,14 +220,24 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
       client=new C(name());client.start_group();
       ownerKey=client.members()[0].signatureKeyHex;
       owner=true;
-      const secret=crypto.getRandomValues(new Uint8Array(32));
-      joinSecret=hex(secret);secret.fill(0);
       await connect(token());
-      await post("/mls/join/register/"+room(),{secret:joinSecret},auth());
+      await this.rotateLink();
       pendingPoll=setInterval(handlePending,700);
       status("MLS verschlüsselt · Einladung kann kopiert werden");
     },
+    async rotateLink(){
+      if(!owner||closed||ws?.readyState!==WebSocket.OPEN)throw Error("Nur für den Rauminhaber");
+      const secret=crypto.getRandomValues(new Uint8Array(32));
+      const next=hex(secret);secret.fill(0);
+      joinSecret=null;
+      const started=Date.now();
+      await post("/mls/join/register/"+room(),{secret:next},auth());
+      if(closed)return;
+      joinSecret=next;
+      linkDeadline=started+15*60*1000;
+    },
     invitationUrl(letter){
+      if(owner&&Date.now()>=linkDeadline)throw Error("Einladung abgelaufen. Bitte Link erneuern.");
       if(!owner||!joinSecret||closed||!ownerKey)throw Error("Erst mit eigenem Raum verbinden");
       const fragment=new URLSearchParams({
         pictorust:"mls1",room:room(),invite:joinSecret,owner:ownerKey,letter
