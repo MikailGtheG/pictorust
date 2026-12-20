@@ -3,6 +3,8 @@ name: PictoRust browser OpenMLS WASM integration
 on:
   push:
     branches:
+      - master
+      - release/rc3
       - development/pictochat-modernization
     paths:
       - 'mls-lab/**'
@@ -42,8 +44,17 @@ jobs:
       - name: Compile OpenMLS WASM target and verify native API
         run: |
           set -euo pipefail
+          cargo test --manifest-path server/Cargo.toml --all-targets
           cargo test --manifest-path mls-lab/Cargo.toml --test client_api
           cargo check --manifest-path mls-web/Cargo.toml --target wasm32-unknown-unknown
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc-lockfiles
+          path: |
+            server/Cargo.lock
+            mls-lab/Cargo.lock
+            mls-web/Cargo.lock
+          if-no-files-found: error
       - name: Install pinned wasm-pack
         run: cargo install wasm-pack --version 0.13.1 --locked
       - name: Generate real browser-loadable OpenMLS package
