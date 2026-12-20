@@ -12,6 +12,7 @@ try{
  const alice=await ctx.newPage(), bob=await ctx.newPage();
  await bob.addInitScript(()=>{
    const Native=window.WebSocket;
+   window.__probeSocket=Native;
    window.__pictorustTestSockets=[];
    window.__pictorustTestProtocols=[];
    window.WebSocket=class extends Native {
@@ -116,7 +117,7 @@ try{
  assert.notEqual(newBearer,oldBearer,"a rejoin must receive a fresh relay bearer");
  const revokedRejected=await bob.evaluate(({room,oldBearer})=>new Promise(resolve=>{
    const url=(location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws/"+room;
-   const socket=new WebSocket(url,["picto.v1",oldBearer]);
+   const socket=new window.__probeSocket(url,["picto.v1",oldBearer]);
    const timeout=setTimeout(()=>{socket.close();resolve(false);},5000);
    socket.onerror=()=>{clearTimeout(timeout);resolve(true);};
    socket.onopen=()=>{clearTimeout(timeout);socket.close();resolve(false);};
