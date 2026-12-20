@@ -21,17 +21,16 @@ function image(name) {
 
 function wrapLines(font, text, maxWidth) {
   const lines = [];
-  for (const paragraph of String(text || "").split("\n")) {
+  for (const paragraph of String(text || "").normalize("NFC").split("\n")) {
     if (!paragraph) { lines.push(""); continue; }
-    let line = "";
+    let line = "", used = 0;
     for (const point of graphemes(paragraph)) {
-      const candidate = line + point;
-      if (line && font.width(candidate) > maxWidth) {
+      const advance=font.width(point);
+      if(line && used+advance>maxWidth){
         lines.push(line);
-        line = point;
-      } else {
-        line = candidate;
+        line=""; used=0;
       }
+      line+=point; used+=advance;
     }
     lines.push(line);
   }
@@ -86,6 +85,7 @@ function createPixelFont(ctx) {
     }
     g.putImageData(imageData, 0, 0);
     const item = { canvas, advance, emoji };
+    if(cache.size>=1024)cache.clear();
     cache.set(character, item);
     return item;
   }
@@ -117,6 +117,17 @@ function createPixelFont(ctx) {
   return { width, draw };
 }
 
+// Share the DS metrics between the live chat, draft and print renderer.
+export async function chatLayout(){
+  await document.fonts.load('10px "nds"', 'AgĞğẞ');
+  const measure=document.createElement("canvas").getContext("2d");
+  measure.font=DS_FONT;
+  const font=createPixelFont(measure);
+  return {
+    split:msg=>splitMessages(font,[msg]),
+    rows:text=>text?Math.min(3,wrapLines(font,text,214).length):0,
+  };
+}
 function splitMessages(font, messages) {
   const parts = [];
   for (const msg of messages) {
@@ -129,12 +140,14 @@ function splitMessages(font, messages) {
       parts.push({ ...msg, lines: [], size: 5 });
       continue;
     }
+    const separate=msg.strokes.length>0&&lines.length>2;
     for (let i = 0; i < lines.length; i += 4) {
       const chunk = lines.slice(i, i + 4);
-      const hasDrawing = i === 0 && msg.strokes.length > 0;
+      const hasDrawing = !separate && i === 0 && msg.strokes.length > 0;
       const size = hasDrawing ? 5 : Math.min(5, Math.max(2, chunk.length + 1));
       parts.push({ ...msg, lines: chunk, size, strokes: hasDrawing ? msg.strokes : [] });
     }
+    if(separate)parts.push({...msg,lines:[],size:5});
   }
   return parts;
 }
@@ -186,11 +199,12 @@ function drawBox(ctx, part, x, y, sprites, font) {
     // Rasterize every stroke with integer Bresenham pixels. Native canvas
     // lineTo() antialiases diagonals even when imageSmoothingEnabled=false.
     // The drawing surface starts *below* the sender tab and frame header.
+    const startY=y+20+part.lines.length*16;
     const inside = (px, py) =>
-      px >= x + 3 && px < x + 231 && py >= y + 19 && py < y + height - 2;
+      px >= x + 3 && px < x + 231 && py >= startY && py < y + height - 2;
     const point = ([px, py]) => [
       Math.round(x + 3 + (px / 512) * 227),
-      Math.round(y + 19 + (py / 170) * (height - 22))
+      Math.round(startY + (py / 170) * (y + height - 4 - startY))
     ];
     ctx.fillStyle = "#101010";
     let diameter=1;
@@ -240,7 +254,7 @@ export async function renderPictoRustPages(messages, roomLetter = "A") {
   if (!messages.length) return [];
   if (messages.length > 2000) throw new Error("Too many messages for a single export");
   const letter = /^[A-E]$/.test(roomLetter) ? roomLetter.toLowerCase() : "a";
-  await document.fonts.load('10px "nds"');
+  await document.fonts.load('10px "nds"', 'AgĞğẞ');
   if (!document.fonts.check('10px "nds"')) throw new Error("Original Nintendo DS font unavailable");
   const measure = document.createElement("canvas").getContext("2d");
   measure.font = DS_FONT;

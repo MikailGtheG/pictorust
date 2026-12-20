@@ -1,7 +1,7 @@
 import { importRoomKey, encryptPacket, decryptPacket, ReplayGuard } from "./crypto.mjs";
 import { createSessionIdentity, signMessage, verifyMessage, parseTrustedFingerprints } from "./identity.mjs";
 import { randomRoomId, sanitizeNickname, validateDraft } from "./session.mjs";
-import { preparePictoRustPrint } from "./pictorust-export.mjs";
+import { preparePictoRustPrint, chatLayout } from "./pictorust-export.mjs";
 // @ts-ignore: The browser MLS adapter is served by Rust, not the TS build.
 import { createMlsSession, consumeMlsLink } from "/mls/session.mjs";
 "use strict";
@@ -36,6 +36,17 @@ document.body.classList.toggle("legacy",legacyMode);
 securityPanel.hidden=!legacyMode;
 securityPanel.open=legacyMode;
 const board=document.getElementById("writing-board");
+const layout=await chatLayout();
+let lastDraft="";
+function syncInkArea(){
+ const text=$("text").value;
+ if(text===lastDraft)return;
+ lastDraft=text;
+ board.style.setProperty("--text-rows",String(layout.rows(text)));
+}
+$("text").addEventListener("input",syncInkArea);
+document.addEventListener("click",syncInkArea);
+$("nickname").addEventListener("focus",()=>{if($("nickname").value==="Gast")$("nickname").select();});
 let lastReceivedData=null;
 let selectedRoomLetter="A";
 for(const button of Array.from(document.querySelectorAll("[data-room-letter]"))){
@@ -81,7 +92,7 @@ function resetLobby(){
  rainbow=false;eraseFrom=null;setTool("pen");
  starting=false;guestLink=null;token.value="";room.value="";
  $("text").value="";strokes=[];current=null;totalPoints=0;redraw();clearLocalMessages();
- $("guest-code").textContent="";$("hint").textContent="Privaten Raum antippen";
+ $("guest-code").textContent="";$("hint").textContent="Wähle einen privaten Raum";
  $("verification").value="";$("feedback").textContent="";
  $("people").replaceChildren();
  for(const id of ["guest-join","cancel-join","access","quick","renew-invite","people"])$(id).hidden=true;
@@ -133,7 +144,7 @@ function createMlsHooks(){
 room.value=randomRoomId();
 $("new-room").addEventListener("click",async()=>{
  if(socket||(!legacyMode&&(starting||mls)))return;
- if(!legacyMode){starting=true;$("hint").textContent="Raum wird erstellt …";$("nickname").disabled=true;}
+ if(!legacyMode){$("nickname").value=sanitizeNickname($("nickname").value);syncDraftNickname();starting=true;$("hint").textContent="Raum wird erstellt …";$("nickname").disabled=true;}
  $("new-room").disabled=true;
  try{
   const response=await fetch("/new-room",{method:"POST",cache:"no-store"});
@@ -308,6 +319,7 @@ function line(points,context,colorful=false){
  context.stroke();
 }
 function redraw(){
+ syncInkArea();
  ctx.clearRect(0,0,512,170);ctx.lineWidth=selectedPenWidth;ctx.strokeStyle="#111";ctx.lineJoin="round";ctx.lineCap="round";
  for(const stroke of strokes){ctx.lineWidth=stroke.width??2.5;line(stroke,ctx,stroke.rainbow);}
 }
@@ -368,22 +380,27 @@ $("undo").addEventListener("click",()=>{
 function render(data,who){
  volatileMessages.push({colors:data.colors,widths:data.widths,nickname:sanitizeNickname(data.nickname),text:data.text,strokes:data.strokes.map(stroke=>stroke.map(point=>[...point]))});
  lastReceivedData={colors:data.colors,widths:data.widths,text:data.text||"",strokes:data.strokes.map(x=>x.map(p=>[...p]))};
+ for(const part of layout.split(data))renderFrame(part,who);
+ messages.scrollTop=messages.scrollHeight;
+}
+function renderFrame(data,who){
  const div=document.createElement("article");
- const visualLines=data.strokes?.length?5:Math.max(2,Math.min(5,Math.ceil(Array.from(data.text||"").length/36)+1));
+ const visualLines=data.size;
+ div.style.setProperty("--text-rows",String(data.lines.length));
  div.className="entry lines-"+visualLines;
  div.style.setProperty("--frame-color","#05058a");
  div.style.setProperty("--line-color","#b9b9e4");
  const lines=document.createElement("span");lines.className="rule-lines";lines.setAttribute("aria-hidden","true");div.append(lines);
- const name=document.createElement("div");name.className="who";name.textContent=sanitizeNickname(data.nickname);name.title=who;
+ const name=document.createElement("div");name.className="who";name.textContent=sanitizeNickname(data.nickname);name.title=name.textContent+" · "+who;
  div.append(name);
- if(data.text){const p=document.createElement("div");p.className="body";p.textContent=data.text;div.append(p);}
+ if(data.lines.length){const p=document.createElement("div");p.className="body";p.textContent=data.lines.join("\n");div.append(p);}
  if(Array.isArray(data.strokes)&&data.strokes.length){
    const painting=document.createElement("canvas");painting.width=512;painting.height=170;
    const context=painting.getContext("2d");context.strokeStyle="#111";context.lineWidth=2.5;context.lineJoin="round";context.lineCap="round";
    for(const [i,stroke] of data.strokes.entries()){context.lineWidth=data.widths?.[i]??2.5;line(stroke,context,data.colors?.[i]);}
    const image=document.createElement("img");image.alt="Gezeichnete Nachricht";image.src=painting.toDataURL("image/png");div.append(image);
  }
- messages.append(div);messages.scrollTop=messages.scrollHeight;
+ messages.append(div);
 }
 function valid(data){
  return validateDraft(data) &&

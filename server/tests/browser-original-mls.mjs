@@ -44,6 +44,7 @@ try{
    }));
  }
  await mobile.screenshot({path:"screenshots/mls/mobile-v1.png"});
+ await mobile.locator("#nickname").fill("Çağrı");
  await mobile.locator('[data-room-letter="E"]').tap();
  await mobile.locator("#quick").waitFor();
  await mobile.locator("#text").fill("Mobil");
@@ -62,6 +63,11 @@ try{
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
  });
  await mobile.screenshot({path:"screenshots/mls/mobile-room-v1.png"});
+ await mobile.setViewportSize({width:412,height:650});
+ await mobile.locator("#text").fill("Ğğ Şş İı ÄÖÜ ß");
+ await mobile.locator("#send").tap();
+ await mobile.locator("#messages").getByText("Ğğ Şş İı ÄÖÜ ß",{exact:true}).waitFor();
+ await mobile.screenshot({path:"screenshots/mls/compact-ui.png"});
  await mobile.close();
  await alice.locator('[data-room-letter="B"]').click();
  await alice.waitForFunction(()=>document.querySelector("#token").value.length===64);
@@ -155,6 +161,12 @@ try{
    throw e;
  }
  assert.ok((await alice.locator("#messages").textContent()).includes("Antwort ğ"));
+ const mixed=await alice.locator("#messages .entry").last().evaluate(el=>{
+   const body=el.querySelector(".body").getBoundingClientRect();
+   const ink=el.querySelector("img").getBoundingClientRect();
+   return {bottom:body.top+parseFloat(getComputedStyle(el.querySelector(".body")).lineHeight),top:ink.top};
+ });
+ assert.ok(mixed.top>=mixed.bottom-1,"mixed message must reserve a text row");
  await alice.locator("#copy-last").click();
  assert.equal(await alice.locator("#text").inputValue(),"Antwort ğ");
  assert.equal(await alice.locator("#drawing").evaluate(c=>c.getContext("2d").lineWidth),1);

@@ -162,6 +162,11 @@ fn router(state: AppState) -> Router {
         .route("/mls/pkg/{name}", get(mls_wasm_asset))
         .route("/original/images/{name}", get(original_picto_image))
         .route("/original/nds.ttf", get(original_picto_font))
+        .route("/original/extras.woff", get(|| async {
+            ([(axum::http::header::CONTENT_TYPE, "font/woff"),
+              (axum::http::header::CACHE_CONTROL, "public, max-age=86400")],
+             include_bytes!("../public/extras.woff").as_slice())
+        }))
         .route("/crypto.mjs", get(crypto_module))
         .route("/app.mjs", get(app_module))
         .route("/session.mjs", get(session_module))

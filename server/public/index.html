@@ -4,8 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PictoRust – PictoChat pixel messenger</title>
+<link rel="preload" href="/original/nds.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="preload" href="/original/extras.woff" as="font" type="font/woff" crossorigin>
 <style>
-@font-face{font-family:nds;src:url("/original/nds.ttf") format("truetype");font-display:swap}
+@font-face{font-family:nds;src:url("/original/nds.ttf") format("truetype");font-display:block}
+@font-face{font-family:nds;src:url("/original/extras.woff") format("woff");unicode-range:U+011E-011F,U+1E9E;font-display:block}
 :root{font-family:nds,"Courier New",monospace;color:#171717;background:#eaeaea}
 *{box-sizing:border-box}
 body{margin:0;background:#e8e8e8 url("/original/images/body-bg.png") repeat;min-height:100vh;text-align:center}
@@ -394,6 +397,71 @@ body.legacy #prompt{display:none}
 <link rel="preload" as="image" href="/original/images/box_outline2.png">
 <link rel="preload" as="image" href="/original/images/box_outline3.png">
 <link rel="preload" as="image" href="/original/images/box_outline4.png">
+<style>
+/* PictoRust: one logical pixel follows the actual 256-wide stage. */
+#picto{container-type:inline-size}
+.top-screen,.bottom-screen,#lobby{--ds-pixel:calc(100cqw / 256)}
+#messages .entry .who,#writing-board #draft-name,#messages .entry .body,#writing-board #text{
+ font-family:nds,monospace;font-size:calc(10 * var(--ds-pixel));font-synthesis:none;
+ font-kerning:none;text-rendering:geometricPrecision
+}
+#messages .entry .who,#writing-board #draft-name{
+ top:calc(2 * var(--ds-pixel));line-height:calc(15 * var(--ds-pixel));
+ width:calc(81 * var(--ds-pixel));text-overflow:ellipsis
+}
+#messages .entry .body,#writing-board #text{
+ left:calc(5 * var(--ds-pixel));top:calc(19 * var(--ds-pixel));
+ width:calc(223 * var(--ds-pixel));padding:0;line-height:calc(16 * var(--ds-pixel))
+}
+#messages .entry .body{white-space:pre;overflow:visible}
+#messages .entry .rule-lines,#writing-board .rule-lines{
+ background:repeating-linear-gradient(to bottom,var(--line-color) 0 max(1px,var(--ds-pixel)),transparent max(1px,var(--ds-pixel)) calc(16 * var(--ds-pixel)))
+}
+#messages .entry img,body:not(.legacy) #writing-board #drawing{
+ inset:auto;left:calc(4 * var(--ds-pixel));bottom:calc(3 * var(--ds-pixel));
+ width:calc(226 * var(--ds-pixel));height:calc((62 - var(--text-rows,0) * 16) * var(--ds-pixel));
+ clip-path:none;object-fit:fill;object-position:center
+}
+body:not(.legacy) #writing-board #drawing{object-fit:fill;touch-action:none}
+body:not(.legacy) #writing-board.mode-pen #text{height:calc(16 * max(1,var(--text-rows,0)) * var(--ds-pixel))}
+body:not(.legacy) #writing-board.mode-text #text{height:calc(63 * var(--ds-pixel))}
+body:not(.legacy) #lobby label[for=nickname],body:not(.legacy) #lobby #nickname,
+body:not(.legacy) #prompt,#access,#notice,#people,body:not(.legacy) #security-panel,
+body:not(.legacy) button:not([data-room-letter]):not(.tool-btn):not([data-char]):not(#exit-internal){
+ font-family:nds,monospace;font-weight:normal;font-synthesis:none
+}
+body:not(.legacy) #lobby label[for=nickname]{
+ left:19%;top:29%;width:35%;height:5%;display:grid;place-items:center;
+ font-size:clamp(12px,3.8cqw,20px);color:#090983;background:#b9b9e6;
+ border:var(--ds-pixel) solid #090983;border-bottom:0;z-index:1;
+ clip-path:polygon(5% 0,95% 0,100% 30%,100% 100%,0 100%,0 30%)
+}
+body:not(.legacy) #lobby #nickname{
+ left:19%;top:33.9%;width:62%;height:8.6%;font-size:clamp(16px,4.2cqw,22px);
+ border:var(--ds-pixel) solid #090983;border-radius:0 4px 4px 4px;
+ background:#fcfcff;color:#151550;box-shadow:inset 0 -3px #ddddf6,2px 2px #8889;
+ padding:0 6px;outline:none;caret-color:#101084
+}
+body:not(.legacy) #lobby #nickname:focus{box-shadow:inset 0 0 0 2px #b6b6ed,2px 2px #8889}
+body:not(.legacy) #prompt{left:10%;width:80%;top:46%;font-size:clamp(12px,3.6cqw,18px);color:#242456;line-height:1.35}
+#hint{background:#f9f9ffed;padding:2px 5px;box-decoration-break:clone}
+#guest-code:not(:empty){width:fit-content;margin:6px auto;padding:4px 12px;color:#07078b;background:white;border:2px solid #8787c8}
+body:not(.legacy) #quick,body:not(.legacy) #security-panel summary,#guest-join,#cancel-join,#access button,body:not(.legacy) #security-panel button{
+ background:linear-gradient(#fff 0 48%,#e0e0ec 48% 88%,#c2c2d2 88%);color:#22224d;
+ font:normal 16px nds,monospace;border:2px solid #56566b;border-radius:3px;box-shadow:1px 2px #3338;cursor:pointer
+}
+body:not(.legacy) #quick,body:not(.legacy) #security-panel{width:min(512px,calc(100vw - 12px),calc((100dvh - 114px)*2/3));margin:0}
+body:not(.legacy) #quick{min-height:37px}
+body:not(.legacy) #security-panel summary{font-size:16px;padding:8px}
+body:not(.legacy) #quick:active,body:not(.legacy) #security-panel summary:active,#guest-join:active{background:#c9c9ed;box-shadow:inset 1px 2px #5559}
+#access,#notice,#people{border:2px solid #151580;background:#fafaff;box-shadow:2px 2px #3338;color:#121257}
+#access,#people{font-size:16px}
+#access strong{display:block;background:#b9b9e6;font-weight:400;padding:4px;margin:-7px -7px 0}
+#access input,#guest-code{font-family:nds,monospace;font-weight:400}
+#access input{letter-spacing:3px;border:1px solid #37378e;padding:5px}
+#notice{font-size:15px;bottom:6px}
+@media(max-height:500px){body:not(.legacy) #quick,body:not(.legacy) #security-panel{width:min(320px,calc(100vw - 12px))}}
+</style>
 </head>
 <body>
 <section id="pixel-print" aria-label="PictoRust pixel export" hidden></section>
@@ -527,8 +595,8 @@ body.legacy #prompt{display:none}
     <img id="lobby-logo" src="/original/images/logo.png" alt="Original PictoChat Logo">
     <h1>PictoRust</h1>
     <div class="lobby-entry">
-      <label for="nickname">Username</label>
-      <input id="nickname" maxlength="40" placeholder="Gast" spellcheck="false" autocomplete="off">
+      <label for="nickname">Spielername</label>
+      <input id="nickname" maxlength="20" placeholder="Gast" spellcheck="false" autocomplete="off">
       <div class="room-buttons" aria-label="Original Chatroom-Auswahl">
         <button type="button" data-room-letter="A" aria-pressed="true">A</button>
         <button type="button" data-room-letter="B">B</button>
@@ -540,13 +608,13 @@ body.legacy #prompt{display:none}
       <button type="button" id="connect">Verbinden</button>
       <button type="button" id="disconnect" disabled>Trennen</button>
     </div>
-    <div id="prompt" aria-live="polite"><span id="hint">Privaten Raum antippen</span><output id="guest-code"></output></div>
+    <div id="prompt" aria-live="polite"><span id="hint">Wähle einen privaten Raum</span><output id="guest-code"></output></div>
     <button id="guest-join" hidden>Beitreten</button>
     <button id="cancel-join" hidden>Zurück</button>
     <p class="lobby-note">Temporär · Ohne Konto · Ende-zu-Ende-Testbetrieb</p>
   </section>
 </div>
-<button id="quick" hidden>Einladung kopieren</button>
+<button id="quick" hidden>Einladen</button>
 <div id="notice" role="alert" hidden></div>
 <form id="access" hidden>
   <label for="verification"><strong id="waiting"></strong><br>Frag deinen Gast persönlich oder telefonisch nach dem Code.</label>
