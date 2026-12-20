@@ -55,10 +55,10 @@ operator behaves in practice.
 
 ## Current release status
 
-**PictoRust v0.2.0-rc.2** is a publicly available **source-code technical
+**PictoRust v0.2.0-rc.3** is a publicly available **source-code technical
 pre-release**, not a certified secure messenger. Automated browser tests
 cover the original UI, OpenMLS invitations, drawings, PDF export,
-HTTPS/WSS transport, and one limited safe reconnect while the group
+HTTPS/WSS transport, and up to three guest reconnections per session while the group
 owner remains online.
 
 A stable release still needs secure, durable MLS state recovery after
@@ -72,7 +72,7 @@ graphics, fonts, and modifications still needs to be documented before
 shipping licensed binary packages. See [CREDITS.md](CREDITS.md) and the
 [permissions record](docs/RIGHTS_RECORD.md).
 
-**References:** [Release notes](docs/RELEASE_NOTES_v0.2.0-rc.2.md) ·
+**References:** [Release notes](docs/RELEASE_NOTES_v0.2.0-rc.3.md) ·
 [Release readiness](docs/RELEASE_CANDIDATE.md) ·
 [Deployment guide](deploy/README.md).
 
@@ -121,11 +121,14 @@ Code-Review lässt sich das Verhalten eines Betreibers nicht beweisen.
 
 ## Aktueller Release-Stand
 
-**PictoRust v0.2.0-rc.2** ist als öffentliche
+**PictoRust v0.2.0-rc.3** ist als öffentliche
 **Quellcode-Technical-Preview** erschienen, nicht als Stable Release.
 Automatisierte Tests prüfen die Originaloberfläche, MLS-Einladungen,
-Zeichnungen, PDF, HTTPS/WSS und einen begrenzten sicheren
-Wiederbeitritt bei laufendem Gruppeninhaber.
+Zeichnungen, PDF, HTTPS/WSS und bis zu drei Wiederverbindungen pro
+Gastsitzung, solange der Gruppeninhaber online bleibt. Einladungen gelten
+15 Minuten ab Erstellung, höchstens bis zum Raumende. „Link erneuern“
+sperrt den alten Link auch für spätere Wiederverbindungen. Bereits
+angenommene Anfragen und laufende Chats bleiben bestehen.
 
 Für Stable fehlen insbesondere die sichere MLS-Wiederherstellung nach
 Browserneustarts, längere Offline-Synchronisierung, stärkere
@@ -142,11 +145,10 @@ Siehe [CREDITS.md](CREDITS.md) und
 
 ## OpenMLS in the original Nintendo DS interface
 
-Open `http://127.0.0.1:8787/` after building the WASM client. **The
-original `server/public/index.html` and every Nintendo DS sprite, keyboard
-hitbox, chat frame and print renderer are unchanged.** The default client
+Open `http://127.0.0.1:8787/` after building the WASM client. The DS sprites, keyboard
+hitboxes, chat frames and print renderer are unchanged. The default client
 on that page now uses the Rust OpenMLS WebAssembly adapter, and existing
-room/create/connect/invite/send controls. No MLS-specific UI was added.
+room/create/connect/invite/send controls. Owners can rotate their link in the invitation panel.
 A local visual regression mode retains the prior experimental v2 transport
 under `/?legacy=1`; the public HTTPS server rejects v2 frames entirely.
 
@@ -157,8 +159,16 @@ gets a verified OpenMLS Welcome and an individual relay bearer, and uses the
 same original chat interface. Owner-only authenticated group changes and
 per-device relay revocation are enforced in the Rust/WASM clients and relay.
 
-**Limited connection recovery:** One transient guest disconnect can
-automatically renew membership while the owner is online. The guest proves
+**Invitation lifetime.** A new guest can request admission for 15 minutes
+from link creation or until the room expires, whichever comes first.
+Copying a link does not extend its lifetime. Use **Link erneuern** and
+then **Einladung kopieren** to replace it. Rotation blocks new requests
+and future recovery via the old link. It leaves accepted handoffs and
+connected members in place. Natural expiry alone allows authenticated
+recovery using the current link and a live member token.
+
+**Limited connection recovery:** Up to three transient guest disconnects per session
+can automatically renew membership while the owner is online. The guest proves
 its previous individual relay bearer, the owner removes the previous MLS
 member and revokes its token, then creates a fresh cryptographic Welcome.
 This is not durable session recovery across reloads, server restarts or long

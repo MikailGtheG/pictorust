@@ -40,7 +40,7 @@ jobs:
           npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
           npx playwright install --with-deps chromium
       - name: Build local Rust relay
-        run: cargo build --bin pictochat-relay
+        run: cargo build --locked --bin pictochat-relay
       - name: Test browser and generate screenshots and PDF
         env:
           PICTOCHAT_RELAY_SECRET: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

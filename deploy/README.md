@@ -48,19 +48,23 @@ same-origin Rust relay and Caddy on one machine; do not expose TCP 8787.
   client**. The relay transports ciphertext and transient Welcome material.
 - The server and invitations are *ephemeral*. An invitation secret is a
   bearer credential: anyone possessing the link can request admission
-  while the owner is online. Share only over a trustworthy channel and
+  for 15 minutes from creation while the owner is online. Share only over a trustworthy channel and
   confirm the inviter's identity there; the pinned key in the link does not
   authenticate the human sender of the link.
-- A guest losing its live WebSocket makes at most **one bounded automatic
-  recovery attempt** while its owner remains online. It proves possession
+- A guest losing its live WebSocket makes at most **three automatic
+  recovery attempts per session** (one per interruption) while its owner remains online. It proves possession
   of the previous member-only relay token, has its old MLS leaf removed and
   revoked by the owner, then receives a new authenticated Welcome and fresh
   member bearer. It never silently continues with an unverified old epoch.
   All failed authentication/transport recovery is **fail-closed**.
   Refreshing the page, losing the owner, losing the invitation secret,
   restarting the server, recovering missed offline Commits, or attempting
-  a second recovery still requires a **fresh invitation**. There is no
+  a fourth recovery still requires a **fresh invitation**. There is no
   durable MLS state, offline delivery or multi-device key backup.
+- Rotating a link in the settings invalidates it for new requests including
+  recovery. Previously accepted handoffs can finish for up to 120 seconds.
+  To reconnect after rotation, request a fresh link. Expiration alone does
+  not block recovery with the current secret and a live member token.
 - Room-owner capabilities are held by the owner's browser, not ordinary
   invitees. If the owner's browser dies, the process-local owner-held
   group state is lost; restarting the server invalidates transient pending
@@ -68,7 +72,7 @@ same-origin Rust relay and Caddy on one machine; do not expose TCP 8787.
 - A reverse proxy is **not** an independent security audit. Before an open
   beta, complete rate limiting by source, security review, load testing,
   key-recovery design, legal review of Nintendo assets and dependency
-  scanning. Keep the pull request in Draft.
+  scanning.
 
 ## Rollback
 

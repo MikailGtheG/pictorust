@@ -8,12 +8,12 @@ cd "$root"
 command -v cargo >/dev/null || { echo 'Rust cargo is required' >&2; exit 1; }
 command -v wasm-pack >/dev/null || { echo 'Install wasm-pack 0.13.1 first' >&2; exit 1; }
 mkdir -p "$root/build"
-cargo test --manifest-path mls-lab/Cargo.toml --test client_api
+cargo test --locked --manifest-path mls-lab/Cargo.toml --test client_api
 wasm-pack build mls-web --target web --release --out-dir pkg
 test -s mls-web/pkg/pictorust_mls_web.js
 test -s mls-web/pkg/pictorust_mls_web_bg.wasm
-cargo test --manifest-path server/Cargo.toml --all-targets
-cargo build --manifest-path server/Cargo.toml --release --bin pictochat-relay
+cargo test --locked --manifest-path server/Cargo.toml --all-targets
+cargo build --locked --manifest-path server/Cargo.toml --release --bin pictochat-relay
 bundle="$root/build/pictorust-mls-local"
 mkdir -p "$bundle/mls"
 install -m 0700 server/target/release/pictochat-relay "$bundle/pictochat-relay"
@@ -36,4 +36,4 @@ chmod 0700 "$bundle/run.sh"
 printf '\nLocal MLS bundle ready: %s\n' "$bundle"
 printf 'Start: PICTOCHAT_RELAY_SECRET="$(openssl rand -hex 32)" %s/run.sh\n' "$bundle"
 printf 'Check: curl -fsS http://127.0.0.1:8787/mls/healthz\n'
-printf 'UI: http://127.0.0.1:8787/mls\n'
+printf 'UI: http://127.0.0.1:8787/\n'

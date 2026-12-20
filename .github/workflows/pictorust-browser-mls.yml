@@ -3,8 +3,7 @@ name: PictoRust browser OpenMLS WASM integration
 on:
   push:
     branches:
-      - master
-      - release/rc3
+      - release/rc3-final
       - development/pictochat-modernization
     paths:
       - 'mls-lab/**'
@@ -43,25 +42,12 @@ jobs:
             mls-lab
             mls-web
             server
-      - name: Resolve Rust dependencies
-        run: |
-          for crate in server mls-lab mls-web; do
-            cargo generate-lockfile --manifest-path "$crate/Cargo.toml"
-          done
-      - uses: actions/upload-artifact@v4
-        with:
-          name: rc-lockfiles
-          path: |
-            server/Cargo.lock
-            mls-lab/Cargo.lock
-            mls-web/Cargo.lock
-          if-no-files-found: error
       - name: Compile OpenMLS WASM target and verify native API
         run: |
           set -euo pipefail
-          cargo test --manifest-path server/Cargo.toml --all-targets
-          cargo test --manifest-path mls-lab/Cargo.toml --test client_api
-          cargo check --manifest-path mls-web/Cargo.toml --target wasm32-unknown-unknown
+          cargo test --locked --manifest-path server/Cargo.toml --all-targets
+          cargo test --locked --manifest-path mls-lab/Cargo.toml --test client_api
+          cargo check --locked --manifest-path mls-web/Cargo.toml --target wasm32-unknown-unknown
       - name: Install pinned wasm-pack
         run: |
           if ! wasm-pack --version 2>/dev/null | grep -Fxq 'wasm-pack 0.13.1'; then
@@ -72,12 +58,14 @@ jobs:
           wasm-pack build mls-web --target web --release --out-dir pkg
           test -s mls-web/pkg/pictorust_mls_web.js
           test -s mls-web/pkg/pictorust_mls_web_bg.wasm
+          git diff --exit-code -- mls-web/Cargo.lock
       - name: Install Chromium and build relay
         working-directory: server
         run: |
           npm install --no-save --no-package-lock --ignore-scripts playwright@1.56.1
           npx playwright install --with-deps chromium
           cargo build --release --locked --bin pictochat-relay
+          sha256sum target/release/pictochat-relay ../mls-web/pkg/pictorust_mls_web{.js,_bg.wasm} | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Execute real two-browser MLS group test
         working-directory: server
         env:

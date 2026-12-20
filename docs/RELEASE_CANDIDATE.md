@@ -1,15 +1,15 @@
-# PictoRust v0.2.0-rc.2 — Release Candidate Gate
+# PictoRust v0.2.0-rc.3 release checklist
 
-**Status:** MERGED AND PUBLISHED SOURCE-CODE TECHNICAL PRE-RELEASE (v0.2.0-rc.2). Not a stable, independently audited, production-secure messenger. A maintainer states they hold a use permission for required materials; its scope should be documented before binary redistribution.
+RC3 is a source-only technical preview. See the [RC3 release notes](RELEASE_NOTES_v0.2.0-rc.3.md)
+for invitation expiry, rotation, repeated recovery and upgrade limits.
+The Stable gates below remain mandatory for production.
 
-**Source of truth:** `master`, merged PR #1, and the published `v0.2.0-rc.2` technical pre-release.
-
-## Implemented scope of RC2
+## Implemented scope
 
 - Nintendo DS-inspired two-screen browser UI, text and canvas sketching.
 - Multilingual German/Turkish text and browser-generated continuous A4 PDFs.
 - Rust WebSocket relay bound to 127.0.0.1; opt-in HTTPS/WSS access through a configured TLS proxy and strict origin checks.
-- Real browser OpenMLS group messaging and encryption, authenticated onboarding, per-member token revocation and one bounded verified guest rejoin.
+- Real browser OpenMLS group messaging and encryption, authenticated onboarding, per-member token revocation and up to three verified guest rejoins per session.
 - Legacy experimental browser AES-GCM is restricted to explicit local visual regression, and the server rejects v2 frames under public HTTPS configuration.
 - Original upstream assets and credit preserved in `CREDITS.md`.
 
@@ -42,17 +42,17 @@ A successful GitHub Action is necessary but not sufficient for a stable release.
       Three-browser Chromium and native Rust admission tests cover this.
 - [ ] Verify ordering of eviction and relay revocation under network failures,
       owner credential compromise, token expiry, and race conditions.
-- [x] Test one bounded guest recovery after a WebSocket interruption:
+- [x] Test three bounded guest recoveries after a WebSocket interruption:
       prove previous relay bearer, owner signs MLS removal, server revokes old
       bearer and issues new verified Welcome. Tests also deny old token.
 - [ ] Support full offline/missed-Commit catch-up, browser restarts,
       persistent authenticated device identity, group-owner recovery,
-      multiple safe reconnects and durable encrypted key-state backups.
+      recovery after prolonged outages and durable encrypted key-state backups.
 - [x] Replace manual KeyPackage/Welcome transfer with a bounded automatic
       same-origin broker and fragment-only invitation URLs. Server never
       receives MLS private keys; replayed Welcome deliveries are rejected.
 - [ ] Bind invite links to a confirmed human identity outside the link itself,
-      add invitation cancellation/expiry UX, and audit leaked-link scenarios.
+      and audit leaked-link scenarios. RC3 adds link rotation and expiration.
 - [ ] Independent cryptographic/security assessment, dependency and supply-chain
       review, binary integrity and protected release process.
 - [ ] Obtain an internal [rights record](RIGHTS_RECORD.md) proving the exact
@@ -60,7 +60,7 @@ A successful GitHub Action is necessary but not sufficient for a stable release.
       graphics, font, modifications and public redistribution. Attribution
       alone does not grant distribution rights.
 - [ ] Owner confirms write access and branch protection/rulesets in GitHub.
-- [x] CI green on latest integrated code: native MLS, Rust, legacy,
+- [ ] Reconfirm all legacy and release workflows on the final Stable commit: native MLS, Rust, legacy,
       original browser/PDF, release verification, and original DS OpenMLS
       through both HTTP loopback and a real self-signed HTTPS/WSS test proxy.
 - [ ] Independent manual review on real mobile/desktop devices, including
@@ -83,4 +83,4 @@ A successful GitHub Action is necessary but not sufficient for a stable release.
    invites, screen controls, mobile layout and A4 export.
 6. Document upgrades, rollback, known limitations, disclosures and credits.
 
-**The public source-only RC2 pre-release already exists. Do not publish production binaries, promote the pre-release to Stable or claim this is production-ready until the remaining security and verification gates are satisfied.**
+**RC3 is source-only. Do not publish production binaries, promote the pre-release to Stable or claim this is production-ready until the remaining security and verification gates are satisfied.**

@@ -149,6 +149,16 @@ try{
  await bob.locator("#text").fill("Nach Linkwechsel");
  await bob.locator("#send").click();
  await alice.locator("#messages").getByText("Nach Linkwechsel").waitFor({timeout:12000});
+ const third=await ctx.newPage();
+ third.on("pageerror",e=>failures.push(e.message));
+ await third.goto(fresh,{waitUntil:"domcontentloaded"});
+ await third.waitForFunction(()=>document.querySelector("#status").textContent.includes("Gruppenbeitritt erfolgreich"),null,{timeout:30000});
+ await third.locator("#text").fill("Neuer Link aktiv");
+ await third.locator("#send").click();
+ await bob.locator("#messages").getByText("Neuer Link aktiv").waitFor({timeout:12000});
+ await bob.evaluate(()=>window.__pictorustTestSockets.at(-1).close(4001,"limit"));
+ await bob.waitForFunction(()=>document.querySelector("#status").textContent.includes("Neue sichere Einladung erforderlich"));
+ assert.equal(await bob.evaluate(()=>window.__pictorustTestSockets.length),4);
  assert.deepEqual(failures,[]);
  console.log("OpenMLS behind unchanged original DS UI: invitation, text, drawings, PDF and authenticated fresh-key recovery passed");
 }finally{await browser.close();}
