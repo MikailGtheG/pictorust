@@ -10,6 +10,17 @@
 
 **Read this story:** [English](#how-it-all-started) · [Deutsch](#wie-alles-begann)
 
+## Docker Compose
+
+```sh
+docker compose up -d --build --wait
+docker compose ps
+```
+
+Open [PictoRust](http://127.0.0.1:8787/) on the Docker host. The build produces the Rust relay and OpenMLS WASM client locally. For access from other devices use [HTTPS and WSS](deploy/README.md#docker-compose).
+
+**Deutsch** · Docker mit Compose v2 genügt. Der erste Build kann mehrere Minuten dauern. Der Dienst ist standardmäßig nur auf dem Host erreichbar. Für Handy oder weitere Geräte richte einen [HTTPS-Reverse-Proxy](deploy/README.md#docker-compose) ein. Beim Neustart enden die laufenden Chats.
+
 ## How it all started
 
 **PictoRust** did not begin with a business plan. It began when my friend
@@ -104,7 +115,7 @@ Code-Review lässt sich das Verhalten eines Betreibers nicht beweisen.
 
 ## PictoRust 1.0.0 · Eigenbetrieb
 
-Für Linux brauchst du Rust mit dem Ziel `wasm32-unknown-unknown`, wasm-pack 0.13.1 und OpenSSL.
+Für den nativen Start unter Linux ohne Docker brauchst du Rust mit dem Ziel `wasm32-unknown-unknown`, wasm-pack 0.13.1 und OpenSSL.
 
 ```sh
 bash scripts/start-private.sh

@@ -1,5 +1,39 @@
 # PictoRust 1.0 · Private HTTPS deployment
 
+## Docker Compose
+
+Run from the repository root with Docker Engine and Compose v2 or Docker Desktop. No local Rust, Node or Java installation is required.
+
+```sh
+docker compose up -d --build --wait
+docker compose ps
+curl -fsS http://127.0.0.1:8787/mls/healthz
+```
+
+Visit http://127.0.0.1:8787/ on the same host. The container runs as UID 10001 with a read-only filesystem, no Linux capabilities and no mounted volumes. Its health check covers the JS and WASM assets. Docker restarts the process after a crash unless manually stopped. A health check failure alone does not restart the container.
+
+The container build listens on port 8787 on the Docker bridge. Compose publishes it on host loopback only. Keep the default bridge isolation. Do not use host networking. The native build without the container feature still binds to loopback. A fresh secret is generated inside the relay at startup. No secret file or database is required. Restarting or replacing the container ends all rooms.
+
+### HTTPS for phones and other devices
+
+1. Set the exact browser origin in a local `.env` next to `compose.yaml`. For example, use `PICTORUST_PUBLIC_ORIGIN=https://chat.example.org`. Include a nonstandard port if needed. Omit paths and trailing slashes. The setting allows that origin, it does not provision TLS.
+2. On the host, terminate TLS with [Caddy](Caddyfile) or your existing reverse proxy. Forward the complete site, including WebSocket upgrades, to `http://127.0.0.1:8787`. Keep the original Origin header. For a containerized proxy, connect it to the PictoRust Compose network and use `http://pictorust:8787` as its upstream. Limit that network to trusted services.
+3. Apply the setting with `docker compose up -d --force-recreate --wait`. Open the HTTPS address on both devices, create a room and share the invitation from there. A link copied from localhost points back to the guest's own device.
+4. Verify `https://chat.example.org/mls/healthz` and exchange a drawing. Use the private network or VPN policy of your proxy.
+
+### Maintenance
+
+```sh
+docker compose logs --tail=80 pictorust
+# Update a clean checkout and rebuild
+git pull --ff-only
+docker compose up -d --build --wait
+# Stop and remove this stack
+docker compose down
+```
+
+## Native Linux installation
+
 Use a maintained Linux host, Rust, the wasm32-unknown-unknown target, wasm-pack 0.13.1, OpenSSL and Caddy. Keep the relay on loopback. Restrict access to your network or VPN at the proxy or firewall. Serve the page and WebSockets through the same HTTPS origin. A local-only test is available with `bash scripts/start-private.sh`.
 
 1. On a build host, run `bash scripts/build-local-mls.sh`. Install the resulting
