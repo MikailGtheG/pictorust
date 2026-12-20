@@ -28,17 +28,37 @@ try{
  await alice.goto(origin,{waitUntil:"networkidle"});
  await alice.waitForFunction(()=>document.querySelectorAll("#touch-keys button[data-original-hitbox]").length===50);
  await alice.locator("#nickname").fill("Alice");
- await alice.locator("#new-room").click();
+ await alice.locator("#picto").screenshot({path:"screenshots/mls/lobby-v1.png"});
+ await alice.locator('[data-room-letter="B"]').click();
  await alice.waitForFunction(()=>document.querySelector("#token").value.length===64);
- await alice.locator("#connect").click();
+
  await alice.waitForFunction(()=>document.querySelector("#status").textContent.includes("MLS verschlüsselt"));
- await alice.locator("#security-panel summary").click();
- await alice.locator("#copy-invite").click();
+ await alice.locator("#quick").click();
  const invite=await alice.evaluate(()=>navigator.clipboard.readText());
  assert.match(invite,/#pictorust=mls1&room=/);
  assert.ok(!invite.includes("auth."),"never expose owner auth token");
  const ownerRoom=await alice.locator("#room").inputValue();
- await bob.goto(invite,{waitUntil:"domcontentloaded"});
+ async function admit(page,link,deny=false){
+   await page.goto(link,{waitUntil:"domcontentloaded"});
+   await page.locator("#guest-join").click();
+   await page.waitForFunction(()=>document.querySelector("#guest-code").textContent.length===8);
+   const code=await page.locator("#guest-code").textContent();
+   await alice.locator("#access").waitFor();
+   if(deny){
+     await alice.locator("#verification").fill(code==="00000000"?"11111111":"00000000");
+     await alice.locator("#approve").click();
+     await alice.locator("#feedback").getByText("Code stimmt nicht überein").waitFor();
+     await alice.locator("#deny").click();
+     await page.waitForFunction(()=>document.querySelector("#status").textContent.includes("abgelehnt"));
+     return;
+   }
+   await alice.locator("#verification").fill(code);
+   await alice.locator("#approve").click();
+ }
+ const outsider=await ctx.newPage();
+ await admit(outsider,invite,true);
+ await outsider.close();
+ await admit(bob,invite);
  await bob.waitForFunction(()=>document.querySelector("#status").textContent.includes("Gruppenbeitritt erfolgreich"),null,{timeout:30000});
  assert.equal(await bob.locator("#room").inputValue(),ownerRoom);
  assert.equal(await bob.locator("#lobby").isHidden(),true);
@@ -151,7 +171,7 @@ try{
  await alice.locator("#messages").getByText("Nach Linkwechsel").waitFor({timeout:12000});
  const third=await ctx.newPage();
  third.on("pageerror",e=>failures.push(e.message));
- await third.goto(fresh,{waitUntil:"domcontentloaded"});
+ await admit(third,fresh);
  await third.waitForFunction(()=>document.querySelector("#status").textContent.includes("Gruppenbeitritt erfolgreich"),null,{timeout:30000});
  await third.locator("#text").fill("Neuer Link aktiv");
  await third.locator("#send").click();
@@ -159,6 +179,13 @@ try{
  await bob.evaluate(()=>window.__pictorustTestSockets.at(-1).close(4001,"limit"));
  await bob.waitForFunction(()=>document.querySelector("#status").textContent.includes("Neue sichere Einladung erforderlich"));
  assert.equal(await bob.evaluate(()=>window.__pictorustTestSockets.length),4);
+ await alice.locator("#people button").last().click();
+ await third.waitForFunction(()=>!document.querySelector("#lobby").hidden,null,{timeout:15000});
+ await alice.locator("#text").fill("Nicht behalten");
+ await alice.locator("#exit-internal").click();
+ assert.equal(await alice.locator("#text").inputValue(),"");
+ assert.equal(await alice.locator("#messages .entry").count(),0);
+ assert.equal(await alice.locator("#token").inputValue(),"");
  assert.deepEqual(failures,[]);
  console.log("OpenMLS behind unchanged original DS UI: invitation, text, drawings, PDF and authenticated fresh-key recovery passed");
 }finally{await browser.close();}

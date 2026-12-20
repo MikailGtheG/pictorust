@@ -113,7 +113,7 @@ async fn main() -> std::io::Result<()> {
     // Bind exclusively to loopback until the protocol is authenticated and E2EE.
     let addr = SocketAddr::from(([127, 0, 0, 1], 8787));
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    println!("EXPERIMENTAL PSK relay listening at {addr} (loopback only; NOT production-ready)");
+    println!("PictoRust 1.0.0 at http://{addr}/ (loopback)");
     axum::serve(listener, app).await
 }
 
@@ -173,6 +173,8 @@ fn router(state: AppState) -> Router {
         .route("/mls/join/register/{room_id}", post(register_join_link))
         .route("/mls/join/request/{room_id}", post(request_join))
         .route("/mls/join/pending/{room_id}", get(pending_joins))
+        .route("/mls/join/deny/{room_id}/{id}", post(deny_join))
+        .route("/mls/evict/{room_id}/{leaf}", post(evict_device))
         .route("/mls/join/complete/{room_id}/{id}", post(complete_join))
         .route("/mls/join/result/{room_id}/{id}", post(join_result))
         .route("/ws/{room_id}", get(connect))
@@ -463,6 +465,25 @@ async fn pending_joins(
         PendingJoin{id,key_package,previous_leaf}).collect()))
 }
 
+async fn deny_join(
+    State(state):State<AppState>,Path((room,id)):Path<(String,String)>,headers:HeaderMap,
+)->Result<StatusCode,StatusCode>{
+    if !owner_join_authorized(&headers,&room,&state){return Err(StatusCode::FORBIDDEN);}
+    state.invitations.cancel(&room,Some(&id),None);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+async fn evict_device(
+    State(state):State<AppState>,Path((room,leaf)):Path<(String,u32)>,headers:HeaderMap,
+)->Result<StatusCode,StatusCode>{
+    if !owner_join_authorized(&headers,&room,&state){return Err(StatusCode::FORBIDDEN);}
+    if !state.admissions.revoke(&room,leaf){return Err(StatusCode::NOT_FOUND);}
+    // The broker checks admission under its own queue lock. After revocation
+    // no later enqueue can succeed, and this removes any earlier enqueue.
+    state.invitations.cancel(&room,None,Some(leaf));
+    Ok(StatusCode::NO_CONTENT)
+}
+
 async fn complete_join(
     State(state):State<AppState>,Path((room_id,id)):Path<(String,String)>,
     headers:HeaderMap,Json(data):Json<JoinCompletion>
@@ -559,7 +580,7 @@ async fn connect(
         .map(|deadline| Duration::from_secs(deadline.saturating_sub(unix_seconds())));
     Ok(ws.protocols(["picto.v1"]).max_message_size(MAX_FRAME_BYTES).max_frame_size(MAX_FRAME_BYTES)
         .on_upgrade(move |socket| session(socket, room, receiver, permit, room_permit, SessionPolicy {
-            time_to_live, revocation: revoked, require_mls_v3: public_tls_mode()
+            time_to_live, revocation: revoked, require_mls_v3: public_tls_mode() || !legacy_test_enabled()
         })))
 }
 
@@ -594,8 +615,9 @@ async fn session(socket: WebSocket, room: Arc<pictochat_relay::Room>, mut receiv
     tokio::pin!(revoked);
     loop {
         tokio::select! {
-            _ = &mut expiry => break,
+            biased;
             _ = &mut revoked => break,
+            _ = &mut expiry => break,
             received = incoming.next() => {
                 match received {
                     Some(Ok(Message::Binary(data))) => {
@@ -625,6 +647,10 @@ async fn session(socket: WebSocket, room: Arc<pictochat_relay::Room>, mut receiv
 // The browser sends both subprotocol values; only the public protocol identifier
 // is echoed. The admission token is never placed in a URL or echoed to the client.
 // This is bearer-token room admission, not participant identity nor E2EE.
+fn legacy_test_enabled() -> bool {
+    cfg!(test) || std::env::var("PICTORUST_LOCAL_VISUAL_TEST").as_deref()==Ok("1")
+}
+
 fn public_tls_mode() -> bool {
     std::env::var("PICTORUST_PUBLIC_ORIGIN").ok()
         .is_some_and(|origin|valid_public_origin(&origin))

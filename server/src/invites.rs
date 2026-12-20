@@ -79,6 +79,14 @@ impl InviteBroker {
         Ok(id)
     }
 
+    pub fn cancel(&self,room:&str,id:Option<&str>,leaf:Option<u32>){
+        let Ok(mut rooms)=self.rooms.lock() else { return };
+        if let Some(invite)=rooms.get_mut(room){
+            invite.requests.retain(|r| r.result.is_some() ||
+                !(id==Some(r.id.as_str()) || (leaf.is_some() && leaf==r.previous_leaf)));
+        }
+    }
+
     pub fn pending(&self,room:&str)->Vec<(String,String,Option<u32>)>{
         let Ok(mut rooms)=self.rooms.lock() else {return Vec::new()};
         let Some(invite)=rooms.get_mut(room) else {return Vec::new()};
@@ -136,6 +144,21 @@ mod tests{
         assert!(b.request(room,&secret,"BwgJ",||Ok(Some(2))).is_err(),
             "same old bearer cannot start concurrent group rejoin requests");
         assert!(b.pending(room).iter().any(|r|r.0==resume && r.2==Some(2)));
+    }
+    #[test]
+    fn denial_and_eviction_discard_only_targeted_pending_requests(){
+        let b=InviteBroker::default();
+        let room="0123456789abcdef0123456789abcdef";
+        let secret="ab".repeat(32);
+        b.register(room,&secret).unwrap();
+        let id=b.request(room,&secret,"AQID",||Ok(None)).unwrap();
+        let resume=b.request(room,&secret,"BAUG",||Ok(Some(1))).unwrap();
+        b.cancel(room,Some(&id),None);
+        assert!(b.result(room,&id,&secret).is_err());
+        assert_eq!(b.pending(room).len(),1);
+        b.cancel(room,None,Some(1));
+        assert!(b.complete(room,&resume,"late").is_err());
+        assert!(b.pending(room).is_empty());
     }
     #[test]
     fn expired_links_and_rotation_preserve_only_accepted_handoffs(){

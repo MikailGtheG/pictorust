@@ -39,10 +39,23 @@ export function consumeMlsLink(){
   if(link)history.replaceState(null,"",location.pathname+location.search);
   return link;
 }
-export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnect,onReady}) {
+// Both browsers derive the comparison code from the exact public package
+// and invitation context. The guest reads it over a separate trusted channel.
+async function comparisonCode(room,owner,id,keyPackage){
+  const payload=encoder.encode(JSON.stringify(["PictoRust 1",room,owner,id,keyPackage]));
+  const hash=await crypto.subtle.digest("SHA-256",payload);
+  return String(new DataView(hash).getUint32(0)%100000000).padStart(8,"0");
+}
+
+export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnect,onReady,onCode,onRequests,onMembers,onRecover}) {
   let client=null,ws=null,owner=false,joinSecret=null,ownerKey=null,
       pendingPoll=null,closed=false,receiveQueue=Promise.resolve(),
       joinInvite=null,memberToken=null,linkDeadline=0,rejoinAttempts=0,rejoining=false;
+  const approved=new Map(),denied=new Set(),evictions=new Map();
+  let pending=[];
+  function refreshMembers(){
+    if(!closed&&owner)onMembers(client.members().filter(m=>m.leaf!==0));
+  }
   const sent=new Set(),processed=new Set();
   const status=s=>onStatus?.(s);
   const auth=()=>({Authorization:"Bearer "+token()});
@@ -50,6 +63,7 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
     const response=await fetch(url,{method:"POST",cache:"no-store",
       headers:{"Content-Type":"application/json",...headers},
       body:JSON.stringify(payload)});
+    if(response.status===403&&url.startsWith("/mls/join/result/"))throw Error("Anfrage abgelehnt oder abgelaufen");
     if(response.status===403&&url.startsWith("/mls/join/request/"))
       throw Error("Beitritt abgelehnt. Bitte aktuellen Link anfordern.");
     if(!response.ok)throw Error("MLS Server "+response.status);
@@ -62,6 +76,7 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
     closed=true;
     if(pendingPoll)clearInterval(pendingPoll);
     ws?.close();
+    client?.dispose();client=null;joinSecret=null;joinInvite=null;memberToken=null;
     onDisconnect?.();
     // Preserve the specific verified-transport failure instead of replacing it
     // immediately with a generic "disconnected" message.
@@ -87,7 +102,7 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
           rejoinAttempts++;
           rejoining=true;
           client?.mark_transport_interrupted();
-          onDisconnect?.();
+          onRecover();
           status("MLS-Verbindung verloren · neuer sicherer Gruppenbeitritt …");
           const previous=memberToken,invite=joinInvite;
           ws=null;
@@ -127,7 +142,7 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
         }).catch(e=>fail("MLS-Sicherheitsprüfung fehlgeschlagen: "+(e?.message||String(e))));
       };
     });
-    onReady?.();
+    if(!closed)onReady?.();
   }
   function transmit(bytes){
     if(closed||ws?.readyState!==WebSocket.OPEN||!client?.synchronized())
@@ -143,15 +158,37 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
     if(handlePending.busy)return;
     handlePending.busy=true;
     try{
+      for(const [leaf,key] of evictions){
+        evictions.delete(leaf);
+        if(!client.members().some(m=>m.leaf===leaf&&m.signatureKeyHex===key))continue;
+        await post("/mls/evict/"+room()+"/"+leaf,{},auth());
+        if(closed)return;
+        transmit(client.remove_member(leaf));
+        refreshMembers();
+        status("Gerät entfernt");
+      }
       const response=await fetch("/mls/join/pending/"+room(),{
         cache:"no-store",headers:auth()});
       if(!response.ok)throw Error("Einladungsabfrage "+response.status);
       const requests=await response.json();
+      if(closed)return;
+      pending=requests.filter(r=>r.previous_leaf===null);
+      for(const id of approved.keys())if(!pending.some(r=>r.id===id))approved.delete(id);
+      for(const id of denied)if(!pending.some(r=>r.id===id))denied.delete(id);
+      onRequests(pending.filter(r=>!approved.has(r.id)&&!denied.has(r.id)).length);
       for(const request of requests){
         if(closed)break;
+        if(request.previous_leaf===null){
+          if(denied.delete(request.id)){
+            await post("/mls/join/deny/"+room()+"/"+request.id,{},auth());
+            continue;
+          }
+          if(approved.get(request.id)!==request.key_package)continue;
+          approved.delete(request.id);
+        }
         // The relay verified possession of the old member-only bearer,
         // so only that member may ask to replace its previous leaf.
-        if(request.previous_leaf!==null && request.previous_leaf!==undefined){
+        if(request.previous_leaf!==null){
           const oldLeaf=request.previous_leaf;
           if(!Number.isInteger(oldLeaf)||oldLeaf<=0)
             throw Error("Ungültige vorherige MLS-Mitgliedschaft");
@@ -173,6 +210,7 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
         await post("/mls/join/complete/"+room()+"/"+request.id,{
           welcome:toBase64(welcome),tree:toBase64(tree),token:admission.token
         },auth());
+        refreshMembers();
       }
     }catch(e){fail("MLS-Gruppenverwaltung unterbrochen: "+(e?.message||String(e)));}
     finally{handlePending.busy=false;}
@@ -190,6 +228,12 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
       });
       const {id}=await req.json();
       if(!validHex(id,32))throw Error("Ungültige Beitrittsbestätigung");
+      if(closed)return;
+      if(!previousToken){
+        const code=await comparisonCode(invite.room,invite.owner,id,toBase64(publicPackage));
+        if(closed)return;
+        onCode(code);
+      }
       status("Sicherer Beitritt wird vorbereitet …");
       const until=Date.now()+100000;
       let joined=null;
@@ -217,13 +261,34 @@ export function createMlsSession({name,room,token,onMessage,onStatus,onDisconnec
     async startOwner(){
       if(client||closed)throw Error("MLS-Sitzung bereits gestartet");
       const C=await loadWasm();
+      if(closed)return;
       client=new C(name());client.start_group();
       ownerKey=client.members()[0].signatureKeyHex;
       owner=true;
       await connect(token());
+      if(closed)return;
       await this.rotateLink();
+      if(closed)return;
       pendingPoll=setInterval(handlePending,700);
       status("MLS verschlüsselt · Einladung kann kopiert werden");
+    },
+    async approve(code){
+      if(!owner||closed||!/^\d{8}$/.test(code))return false;
+      const matches=[];
+      for(const r of pending){
+        if(await comparisonCode(room(),ownerKey,r.id,r.key_package)===code)matches.push(r);
+      }
+      if(closed||matches.length!==1||denied.has(matches[0].id))return false;
+      const r=matches[0];
+      if(!pending.some(p=>p.id===r.id&&p.key_package===r.key_package))return false;
+      approved.set(r.id,r.key_package);
+      return true;
+    },
+    denyAll(){
+      for(const r of pending)if(!approved.has(r.id))denied.add(r.id);
+    },
+    evict(leaf,key){
+      if(owner&&!closed&&leaf>0)evictions.set(leaf,key);
     },
     async rotateLink(){
       if(!owner||closed||ws?.readyState!==WebSocket.OPEN)throw Error("Nur für den Rauminhaber");

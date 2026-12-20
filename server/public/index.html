@@ -351,6 +351,33 @@ button:disabled{opacity:.5;cursor:default}
   }
 }
 </style>
+<style>
+@media screen {
+body:not(.legacy) #page{padding:6px 4px;gap:6px}
+body:not(.legacy) #picto{width:min(512px,calc(100vw - 12px),calc((100dvh - 60px)*2/3))}
+body:not(.legacy) #statusbar,body:not(.legacy) .warning,body:not(.legacy) #new-room,body:not(.legacy) #connect,body:not(.legacy) .lobby-note{display:none}
+body:not(.legacy) #security-panel{width:min(512px,calc(100vw - 12px));font-size:14px}
+body:not(.legacy) #security-panel summary{cursor:pointer;background:#eeeef5;padding:8px;text-align:center}
+body:not(.legacy) #lobby #nickname{font-size:16px}
+body:not(.legacy) #lobby .room-buttons button[aria-pressed=true]:not(:focus-visible){outline:0}
+#prompt{position:absolute;top:42%;left:10%;width:80%;font:14px/1.3 nds,monospace;color:#202346}
+#guest-code{display:block;font: bold 22px/1.2 monospace;letter-spacing:2px}
+#notice,#access,#people{max-width:min(500px,96vw);font:14px/1.35 nds,monospace;color:#262944;background:#f6f6fb;border:2px solid #676587;padding:7px;overflow-wrap:anywhere}
+#access{position:fixed;z-index:20;left:50%;top:12px;transform:translateX(-50%);width:min(380px,94vw);box-shadow:3px 4px #2226}
+#access input{width:9em;font:18px monospace;text-align:center;display:block;margin:8px auto}
+#access button,#people button,#quick,#guest-join,#cancel-join,body:not(.legacy) #security-panel button{cursor:pointer;margin:3px;padding:7px 10px;background:linear-gradient(white,#d5d6e8);color:#242449;border:2px solid #616480;border-radius:3px;font:14px nds,monospace;min-height:34px}
+#quick,#access #approve{background:linear-gradient(#fff,#c6e5d9)}
+#guest-join,#cancel-join{position:absolute;left:15%;width:70%;top:66%;height:9%}
+#cancel-join{top:80%}
+#notice{position:fixed;bottom:8px;z-index:10;pointer-events:none}
+#people:empty{display:none}
+body:not(.legacy) .settings>div:not([id]){display:none}
+body:not(.legacy) #invite-tools label,body:not(.legacy) #token{display:none}
+body:not(.legacy) #security-panel[hidden]{display:none}
+body.legacy #prompt{display:none}
+@media(max-height:500px){body:not(.legacy) #picto{width:min(320px,calc(100vw - 12px))}}
+}
+</style>
 </head>
 <body>
 <section id="pixel-print" aria-label="PictoRust pixel export" hidden></section>
@@ -365,7 +392,7 @@ button:disabled{opacity:.5;cursor:default}
     <button type="button" id="exit-internal" aria-label="Raum verlassen">EXIT</button>
     <div id="top-scroll"><button id="scroll-up" aria-label="Nach oben">▲</button><button id="scroll-down" aria-label="Nach unten">▼</button></div>
     <div id="writing-board" class="mode-pen"><span class="rule-lines" aria-hidden="true"></span><span id="draft-name" aria-hidden="true">Gast</span>
-      <textarea id="text" maxlength="2000" placeholder="ÄÖÜ ß ğışç 😊" aria-label="Text eingeben"></textarea>
+      <textarea id="text" maxlength="2000" placeholder="" aria-label="Text eingeben"></textarea>
       <canvas id="drawing" width="512" height="170" aria-label="Zeichenfeld"></canvas>
     </div>
     <nav id="tool-rail" aria-label="PictoChat Stiftwerkzeuge">
@@ -497,18 +524,30 @@ button:disabled{opacity:.5;cursor:default}
       <button type="button" id="connect">Verbinden</button>
       <button type="button" id="disconnect" disabled>Trennen</button>
     </div>
+    <div id="prompt" aria-live="polite"><span id="hint">Privaten Raum antippen</span><output id="guest-code"></output></div>
+    <button id="guest-join" hidden>Beitreten</button>
+    <button id="cancel-join" hidden>Zurück</button>
     <p class="lobby-note">Temporär · Ohne Konto · Ende-zu-Ende-Testbetrieb</p>
   </section>
 </div>
-<details id="security-panel" open>
+<button id="quick" hidden>Einladung kopieren</button>
+<div id="notice" role="alert" hidden></div>
+<form id="access" hidden>
+  <label for="verification"><strong id="waiting"></strong><br>Frag deinen Gast persönlich oder telefonisch nach dem Code.</label>
+  <input id="verification" required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" placeholder="8 Ziffern">
+  <div id="feedback" aria-live="polite"></div>
+  <button id="approve" type="submit">Zulassen</button><button id="deny" type="button">Alle ablehnen</button>
+</form>
+<details id="security-panel" hidden>
   <summary>Raum-Einladung · Kryptografische Sitzung · Einstellungen</summary>
   <section class="settings" aria-label="Raumzugang">
     <div><label for="room">Room ID</label><input id="room" minlength="32" maxlength="32" spellcheck="false" autocomplete="off"><button id="copy-room" type="button">Raum-ID kopieren</button></div>
-    <div><label for="token">Einladungstoken</label><input id="token" type="password" maxlength="64" autocomplete="off" spellcheck="false"><button id="copy-invite" type="button">Einladung kopieren</button><button type="button" id="renew-invite" hidden title="Sperrt den alten Link auch für spätere Wiederverbindungen. Bereits begonnene Beitritte laufen weiter.">Link erneuern</button></div>
+    <div id="invite-tools"><label for="token">Einladungstoken</label><input id="token" type="password" maxlength="64" autocomplete="off" spellcheck="false"><button id="copy-invite" type="button">Einladung kopieren</button><button type="button" id="renew-invite" hidden title="Sperrt den alten Link auch für spätere Wiederverbindungen. Bereits begonnene Beitritte laufen weiter.">Link erneuern</button></div>
     <div><label for="e2ee-key">Separater Chat-Schlüssel (AES-GCM V2, nicht MLS)</label><input id="e2ee-key" type="password" maxlength="64" autocomplete="off" spellcheck="false"><button id="generate-key" type="button">Schlüssel erzeugen</button><button id="show-key" type="button">Anzeigen / verbergen</button></div>
     <div><label>Eigener temporärer Geräte-Fingerprint</label><output id="own-fingerprint">Wird erzeugt …</output><button id="new-identity" type="button">Neue Sitzungsidentität</button></div>
     <div><label for="trusted-fingerprints">Unabhängig verifizierte Fingerprints anderer Teilnehmer</label><input id="trusted-fingerprints" autocomplete="off" spellcheck="false"></div>
   </section>
+  <div id="people" hidden></div>
   <div class="controls"><button id="pdf" type="button">PDF exportieren</button><button id="clear-chat" type="button">Chat löschen</button><button id="leave-room" type="button">EXIT</button><button id="undo-outside" type="button">Rückgängig</button></div>
 </details>
 <div class="warning">KLASSISCHER MODUS · EXPERIMENTELLE AES-GCM- UND P-256-SIGNATUREN, NICHT MLS. Nicht für vertrauliche Gespräche freigegeben.</div>

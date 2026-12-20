@@ -3,7 +3,7 @@ name: PictoRust browser OpenMLS WASM integration
 on:
   push:
     branches:
-      - release/rc3-final
+      - release/v1
       - development/pictochat-modernization
     paths:
       - 'mls-lab/**'
@@ -48,6 +48,10 @@ jobs:
           cargo test --locked --manifest-path server/Cargo.toml --all-targets
           cargo test --locked --manifest-path mls-lab/Cargo.toml --test client_api
           cargo check --locked --manifest-path mls-web/Cargo.toml --target wasm32-unknown-unknown
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/wasm-pack
+          key: pictorust-wasm-pack-0.13.1-ubuntu24
       - name: Install pinned wasm-pack
         run: |
           if ! wasm-pack --version 2>/dev/null | grep -Fxq 'wasm-pack 0.13.1'; then

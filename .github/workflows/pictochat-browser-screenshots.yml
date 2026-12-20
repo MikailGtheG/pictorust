@@ -43,6 +43,7 @@ jobs:
         run: cargo build --locked --bin pictochat-relay
       - name: Test browser and generate screenshots and PDF
         env:
+          PICTORUST_LOCAL_VISUAL_TEST: '1'
           PICTOCHAT_RELAY_SECRET: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         run: |
           set -euo pipefail

@@ -20,19 +20,32 @@ let mls=null;
 const MAX_BYTES=16384,MAX_POINTS=1200;
 let totalPoints=0;
 let selectedPenWidth=2.5;
-const setStatus=t=>status.textContent=t;
+let noticeTimer,guestLink=null,starting=false;
+const setStatus=t=>{
+ status.textContent=t;
+ if(legacyMode)return;
+ clearTimeout(noticeTimer);
+ $("notice").textContent=t;
+ $("notice").hidden=false;
+ noticeTimer=setTimeout(()=>$("notice").hidden=true,3600);
+};
 const stage=document.getElementById("picto");
 const lobby=document.getElementById("lobby");
 const securityPanel=document.getElementById("security-panel");
+document.body.classList.toggle("legacy",legacyMode);
+securityPanel.hidden=!legacyMode;
+securityPanel.open=legacyMode;
 const board=document.getElementById("writing-board");
 let lastReceivedData=null;
 let selectedRoomLetter="A";
 for(const button of Array.from(document.querySelectorAll("[data-room-letter]"))){
  button.addEventListener("click",()=>{
+  if(!legacyMode&&(starting||guestLink||mls))return;
   selectedRoomLetter=button.getAttribute("data-room-letter")||"A";
   document.getElementById("room-letter").setAttribute("src","/original/images/letter_room_"+selectedRoomLetter.toLowerCase()+".png");
   document.getElementById("room-letter").setAttribute("alt","Chat Room "+selectedRoomLetter);
   for(const item of Array.from(document.querySelectorAll("[data-room-letter]")))item.setAttribute("aria-pressed",String(item===button));
+  if(!legacyMode)$("new-room").click();
  });
 }
 function setTool(which){
@@ -61,9 +74,20 @@ document.getElementById("clear-chat").addEventListener("click",clearLocalMessage
 document.getElementById("leave-room").addEventListener("click",closeActive);
 document.getElementById("exit-internal").addEventListener("click",closeActive);
 
+function resetLobby(){
+ starting=false;guestLink=null;token.value="";room.value="";
+ $("text").value="";strokes=[];current=null;totalPoints=0;redraw();clearLocalMessages();
+ $("guest-code").textContent="";$("hint").textContent="Privaten Raum antippen";
+ $("verification").value="";$("feedback").textContent="";
+ $("people").replaceChildren();
+ for(const id of ["guest-join","cancel-join","access","quick","renew-invite","people"])$(id).hidden=true;
+ document.querySelector(".room-buttons").hidden=false;
+ $("nickname").disabled=false;
+ enabled(false);securityPanel.hidden=true;
+}
 function closeActive(){
  $("renew-invite").hidden=true;
- if(mls){mls.close();mls=null;enabled(false);clearLocalMessages();setStatus("MLS-Sitzung beendet");}
+ if(!legacyMode){mls?.close();mls=null;resetLobby();setStatus("Raum verlassen");}
  else socket?.close();
 }
 function createMlsHooks(){
@@ -72,13 +96,40 @@ function createMlsHooks(){
    room:()=>room.value.trim(),token:()=>token.value.trim(),
    onStatus:setStatus,
    onMessage:(data)=>{if(valid(data))render(data,data.nickname+" · MLS");},
-   onReady:()=>{enabled(true);setStatus("Verbunden · OpenMLS Ende-zu-Ende");},
-   onDisconnect:()=>{$("renew-invite").hidden=true;enabled(false);setStatus("MLS unterbrochen · erneute Einladung erforderlich");}
+   onCode:code=>{
+     $("guest-code").textContent=code;
+     $("hint").textContent="Lies dem Gastgeber diesen Code vor";
+   },
+   onRequests:n=>{
+     $("access").hidden=!n;
+     $("waiting").textContent=n===1?"Ein Gast wartet":n+" Gäste warten";
+     if(!n){$("verification").value="";$("feedback").textContent="";}
+   },
+   onMembers:members=>{
+     $("people").replaceChildren();
+     for(const m of members){
+       const row=document.createElement("div"),kick=document.createElement("button");
+       const bytes=Uint8Array.from(m.credentialHex.match(/../g)||[],v=>parseInt(v,16));
+       row.textContent=sanitizeNickname(new TextDecoder().decode(bytes))+" · Gerät "+m.leaf;
+       kick.textContent="Entfernen";kick.type="button";
+       kick.onclick=()=>{kick.disabled=true;mls?.evict(m.leaf,m.signatureKeyHex);};
+       row.append(kick);$("people").append(row);
+     }
+   },
+   onRecover:()=>{$("send").disabled=true;},
+   onReady:()=>{
+     enabled(true);starting=false;securityPanel.hidden=false;
+     $("invite-tools").hidden=!!guestLink;$("people").hidden=!!guestLink;
+     $("guest-code").textContent="";
+     setStatus("Verbunden · OpenMLS Ende-zu-Ende");
+   },
+   onDisconnect:()=>{mls=null;resetLobby();}
  });
 }
 room.value=randomRoomId();
 $("new-room").addEventListener("click",async()=>{
- if(socket)return;
+ if(socket||(!legacyMode&&(starting||mls)))return;
+ if(!legacyMode){starting=true;$("hint").textContent="Raum wird erstellt …";$("nickname").disabled=true;}
  $("new-room").disabled=true;
  try{
   const response=await fetch("/new-room",{method:"POST",cache:"no-store"});
@@ -87,9 +138,10 @@ $("new-room").addEventListener("click",async()=>{
   if(!/^[0-9a-f]{32}$/.test(invitation.roomId)||!/^[0-9a-f]{64}$/.test(invitation.token))throw new Error("invalid invitation");
   room.value=invitation.roomId;token.value=invitation.token;
   clearLocalMessages();
+  if(!legacyMode){$("connect").click();return;}
   setStatus("Temporärer Raum erstellt (6 Stunden gültig). Einladung nur über einen sicheren Kanal teilen.");
- }catch{setStatus("Raumerstellung fehlgeschlagen. Läuft der lokale Rust-Server?");}
- finally{$("new-room").disabled=false;}
+ }catch{if(!legacyMode)resetLobby();setStatus("Raumerstellung fehlgeschlagen. Läuft der lokale Rust-Server?");}
+ finally{$("new-room").disabled=!!mls&&!legacyMode;}
 });
 $("renew-invite").addEventListener("click",async()=>{
  const session=mls,button=$("renew-invite");
@@ -289,10 +341,10 @@ $("connect").addEventListener("click",async()=>{
    setStatus("Zuerst mit 'Raum + Einladung erstellen' einen privaten Raum anlegen");
    return;
   }
-  mls=createMlsHooks();
+  const session=mls=createMlsHooks();
   $("connect").disabled=true;setStatus("OpenMLS wird gestartet …");
-  try{await mls.startOwner();if(mls?.active())$("renew-invite").hidden=false;}
-  catch(e){mls?.close();mls=null;enabled(false);setStatus("MLS-Start fehlgeschlagen: "+e.message);}
+  try{await session.startOwner();if(mls===session&&session.active()){$("renew-invite").hidden=false;$("quick").hidden=false;}}
+  catch(e){if(mls!==session)return;session.close();mls=null;resetLobby();setStatus("MLS-Start fehlgeschlagen: "+e.message);}
   return;
  }
  const id=room.value.trim(),cap=token.value.trim(),secret=$("e2ee-key").value.trim();
@@ -366,7 +418,28 @@ $("pdf").addEventListener("click",async()=>{
 $("erase").addEventListener("click",clearLocalMessages);
 window.addEventListener("beforeunload",closeActive);
 if(!legacyMode){
-  // No new visible controls, no changes to the sprite stage or keyboard layout.
+  securityPanel.querySelector("summary").textContent="Raum · Teilnehmer · PDF";
+  $("quick").onclick=()=>$("copy-invite").click();
+  $("access").onsubmit=async e=>{
+    e.preventDefault();
+    const session=mls;
+    const ok=await session?.approve($("verification").value);
+    if(mls!==session)return;
+    $("feedback").textContent=ok?"Freigegeben":"Code stimmt nicht überein";
+    if(ok){$("verification").value="";$("access").hidden=true;}
+  };
+  $("deny").onclick=()=>{mls?.denyAll();$("access").hidden=true;};
+  $("cancel-join").onclick=closeActive;
+  $("guest-join").onclick=async()=>{
+    if(!guestLink||mls)return;
+    $("guest-join").hidden=true;$("nickname").disabled=true;
+    const session=mls=createMlsHooks();
+    try{await session.join(guestLink);}
+    catch(e){if(mls===session){closeActive();setStatus("Beitritt fehlgeschlagen: "+e.message);}}
+  };
+  $("text").addEventListener("keydown",e=>{
+    if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$("send").click();}
+  });
   // Legacy warnings describe a transport that this page no longer uses.
   for(const note of Array.from(document.querySelectorAll(".warning"))){
     if(note.textContent.includes("KLASSISCHER MODUS") ||
@@ -381,14 +454,12 @@ if(!legacyMode){
   try{
     const invite=consumeMlsLink();
     if(invite){
-      room.value=invite.room;
-      document.querySelector('[data-room-letter="'+invite.letter+'"]')?.dispatchEvent(new MouseEvent("click",{bubbles:true}));
-      setStatus("Einladung erkannt. MLS-Gruppenbeitritt wird vorbereitet …");
-      mls=createMlsHooks();
-      mls.join(invite).catch(e=>{
-        mls?.close();mls=null;enabled(false);
-        setStatus("MLS-Beitritt fehlgeschlagen: "+e.message);
-      });
+      guestLink=invite;room.value=invite.room;selectedRoomLetter=invite.letter;
+      $("room-letter").src="/original/images/letter_room_"+invite.letter.toLowerCase()+".png";
+      $("room-letter").alt="Chat Room "+invite.letter;
+      document.querySelector(".room-buttons").hidden=true;
+      $("hint").textContent="Einladung zu Raum "+invite.letter+" · Namen wählen";
+      $("guest-join").hidden=false;$("cancel-join").hidden=false;
     }
   }catch(e){setStatus("Einladungslink ungültig: "+e.message);}
 }
